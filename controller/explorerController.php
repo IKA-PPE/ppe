@@ -1,4 +1,6 @@
 <?php
+// Contrôleur de la page Explorer : prépare les données pour la vue
+
 include(__DIR__ . '/../model/ExplorerModel.php');
 include(__DIR__ . '/../private/bdd.php');
 
@@ -6,146 +8,168 @@ if (session_status() == PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['roulette']) || !is_array($_SESSION['roulette'])) {
-    $_SESSION['roulette'] = array();
-}
-
-// 1. Bouton + : le formulaire envoie action = ajouter.
-if (isset($_POST['action']) && $_POST['action'] == 'ajouter') {
-
-    if (!isset($_SESSION['user_id'])) {
-        header('Location: ../index.php?page=connexion');
-        exit;
-    }
-
-    $id = '';
-    if (isset($_POST['id'])) {
-        $id = (string) $_POST['id'];
-    }
-
-    $dejaDedans = false;
-    $garde = array();
-    foreach ($_SESSION['roulette'] as $idDeja) {
-        if ($idDeja == $id) {
-            $dejaDedans = true;
-        } else {
-            $garde[] = $idDeja;
-        }
-    }
-    if ($dejaDedans == false && $id != '') {
-        $garde[] = $id;
-    }
-    $_SESSION['roulette'] = $garde;
-
-    $adresse = '../index.php?page=explorer';
-    if (isset($_POST['q']) && trim($_POST['q']) != '') {
-        $adresse = $adresse . '&q=' . urlencode(trim($_POST['q']));
-    }
-    $nomsPost = array('halal', 'prix', 'ouvert', 'vege', 'pres', 'burger', 'poulet', 'pizza', 'sushi', 'tacos');
-    foreach ($nomsPost as $nom) {
-        if (isset($_POST[$nom])) {
-            $adresse = $adresse . '&' . $nom . '=1';
-        }
-    }
-
-    header('Location: ' . $adresse);
-    exit;
-}
-
-// 2. Page : on prépare la liste, puis la vue l'affiche.
+// Vérifie que l'étudiant est connecté
 if (!isset($_SESSION['user_id'])) {
     header('Location: index.php?page=connexion');
     exit;
 }
 
-$restaurants = new ExplorerModel($bdd);
+class ExplorerController
+{
+    private $explorerModel;
 
-$q = '';
-if (isset($_GET['q'])) {
-    $q = trim($_GET['q']);
-}
-
-$noms = array(
-    'halal' => 'Halal',
-    'prix' => '≤ 10 €',
-    'ouvert' => 'Ouvert',
-    'vege' => 'Végé',
-    'pres' => '≤ 5 min',
-    'burger' => 'Burger',
-    'poulet' => 'Poulet',
-    'pizza' => 'Pizza',
-    'sushi' => 'Sushi',
-    'tacos' => 'Tacos',
-);
-
-$f = array();
-foreach ($noms as $cle => $label) {
-    if (isset($_GET[$cle])) {
-        $f[$cle] = true;
-    } else {
-        $f[$cle] = false;
+    public function __construct($bdd)
+    {
+        $this->explorerModel = new ExplorerModel($bdd);
     }
-}
 
-$campus = $restaurants->campusDe($_SESSION['user_id']);
-$liste = array();
-$lieux = array();
-$roulette = array();
-$message = '';
+    // Ajoute ou retire un restaurant dans la roulette (stockée en session)
+    public function gererRoulette()
+    {
+        if (!isset($_SESSION['roulette'])) {
+            $_SESSION['roulette'] = array();
+        }
 
-if ($campus) {
-    $cle = 'pres_' . $campus['id'];
-    if (empty($_SESSION[$cle]) || !is_array($_SESSION[$cle])) {
-        $charges = $restaurants->autour($campus['lat'], $campus['lng']);
-        if (count($charges) > 10) {
-            $_SESSION[$cle] = $charges;
+        if (isset($_POST['id_resto'])) {
+            $idResto = $_POST['id_resto'];
+            $nouvelleRoulette = array();
+            $dejaPresent = false;
+
+            foreach ($_SESSION['roulette'] as $id) {
+                if ($id == $idResto) {
+                    $dejaPresent = true;
+                } else {
+                    $nouvelleRoulette[] = $id;
+                }
+            }
+
+            if (!$dejaPresent) {
+                $nouvelleRoulette[] = $idResto;
+            }
+
+            $_SESSION['roulette'] = $nouvelleRoulette;
         }
     }
 
-    $tous = array();
-    if (isset($_SESSION[$cle]) && is_array($_SESSION[$cle])) {
-        $tous = $_SESSION[$cle];
+    // Retourne le point de départ : position GPS si demandée, sinon établissement de l'étudiant
+    public function getDepart()
+    {
+        if (isset($_GET['lat']) && isset($_GET['lng'])) {
+            return array(
+                'nom'   => 'Ma position',
+                'ville' => '',
+                'lat'   => (float) $_GET['lat'],
+                'lng'   => (float) $_GET['lng'],
+            );
+        }
+
+        return $this->explorerModel->getEtablissement($_SESSION['user_id']);
     }
 
-    $choix = $restaurants->filtrer($tous, $q, $f, $_SESSION['roulette']);
-    $liste = $choix['liste'];
-    $roulette = $choix['roulette'];
+    // Récupère les restaurants autour du point de départ (avec mise en session pour éviter de rappeler l'API)
+    public function getRestaurants($depart)
+    {
+        $cleSession = 'restos_v2_' . round($depart['lat'], 4) . '_' . round($depart['lng'], 4);
 
-    // Sur la carte, on espace les prix pour qu'ils ne se touchent pas.
-    $lieux = array();
-    foreach ($choix['lieux'] as $resto) {
-        $loin = true;
-        foreach ($lieux as $deja) {
-            $ecart = abs($resto['lat'] - $deja['lat']) + abs($resto['lng'] - $deja['lng']);
-            if ($ecart < 0.006) {
-                $loin = false;
+        if (empty($_SESSION[$cleSession])) {
+            $resultats = $this->explorerModel->getRestaurantsProches($depart['lat'], $depart['lng']);
+            // On ne met en session que si l'API OpenStreetMap a bien répondu
+            if (count($resultats) > 10) {
+                $_SESSION[$cleSession] = $resultats;
+            }
+            return $resultats;
+        }
+
+        return $_SESSION[$cleSession];
+    }
+
+    // Applique la recherche et les filtres, puis récupère aussi les restos de la roulette
+    public function filtrerRestaurants($tousLesRestos, $recherche, $filtresActifs)
+    {
+        $restaurants = array();
+        $restosRoulette = array();
+
+        foreach ($tousLesRestos as $resto) {
+            $resto = $this->explorerModel->ajouterInfos($resto);
+            $resto['dans_roulette'] = in_array($resto['id'], $_SESSION['roulette']);
+
+            if ($resto['dans_roulette']) {
+                $restosRoulette[] = $resto;
+            }
+
+            if ($resto['min'] <= 15 && $this->explorerModel->correspond($resto, $recherche, $filtresActifs)) {
+                $restaurants[] = $resto;
             }
         }
-        if ($loin) {
-            $lieux[] = $resto;
-        }
-        if (count($lieux) >= 36) {
-            break;
-        }
+
+        return array(
+            'restaurants'    => array_slice($restaurants, 0, 60),
+            'restosRoulette' => $restosRoulette,
+        );
     }
+}
+
+// --- Exécution du contrôleur pour préparer les variables de la vue ---
+
+$explorerController = new ExplorerController($bdd);
+$explorerController->gererRoulette();
+
+$filtresPrincipaux = array(
+    'halal'  => 'Halal',
+    'prix'   => '≤ 10 €',
+    'ouvert' => 'Ouvert',
+    'vege'   => 'Végé',
+);
+
+$filtresPlus = array(
+    'pres'   => '≤ 5 min',
+    'burger' => 'Burger',
+    'poulet' => 'Poulet',
+    'pizza'  => 'Pizza',
+    'sushi'  => 'Sushi',
+    'tacos'  => 'Tacos',
+);
+
+$tousLesFiltres = array_merge($filtresPrincipaux, $filtresPlus);
+
+$recherche = '';
+if (isset($_GET['q'])) {
+    $recherche = trim($_GET['q']);
+}
+
+$filtresActifs = array();
+foreach ($tousLesFiltres as $cle => $libelle) {
+    $filtresActifs[$cle] = isset($_GET[$cle]);
+}
+
+$maPosition = (isset($_GET['lat']) && isset($_GET['lng']));
+$depart = $explorerController->getDepart();
+
+$message = '';
+$restaurants = array();
+$restosRoulette = array();
+
+if ($depart == null) {
+    $message = "Adresse de l'établissement introuvable. Utilise le bouton « Ma position ».";
 } else {
-    $message = "On ne trouve pas l'adresse de ton établissement. Vérifie le nom saisi à l'inscription.";
+    $tousLesRestos = $explorerController->getRestaurants($depart);
+    $resultat = $explorerController->filtrerRestaurants($tousLesRestos, $recherche, $filtresActifs);
+    $restaurants = $resultat['restaurants'];
+    $restosRoulette = $resultat['restosRoulette'];
 }
 
-$liens = array();
-foreach ($noms as $cle => $label) {
-    $liens[$cle] = lienExplorer($q, $f, $cle);
-}
-$lien = lienExplorer($q, $f, '');
-$nb = count($liste);
+$nombre = count($restaurants);
 
-$pastilles = array();
-foreach ($roulette as $resto) {
-    if (count($pastilles) < 3) {
-        $pastilles[] = $resto;
+// Ouvre le bloc "Plus de filtres" si un filtre supplémentaire est coché
+$plusOuvert = false;
+foreach ($filtresPlus as $cle => $libelle) {
+    if ($filtresActifs[$cle]) {
+        $plusOuvert = true;
     }
 }
 
+// Sécurise les chaînes affichées dans le HTML (protection XSS)
+function texte($valeur)
 $suite = false;
 if ($f['pres'] || $f['burger'] || $f['poulet'] || $f['pizza'] || $f['sushi'] || $f['tacos']) {
     $suite = true;
@@ -155,27 +179,15 @@ if ($f['pres'] || $f['burger'] || $f['poulet'] || $f['pizza'] || $f['sushi'] || 
 // et allume ou éteint le filtre $changer.
 function lienExplorer($q, $f, $changer)
 {
-    $adresse = 'index.php?page=explorer';
-    if ($q != '') {
-        $adresse = $adresse . '&q=' . urlencode($q);
-    }
-    foreach ($f as $nom => $actif) {
-        if ($nom == $changer) {
-            if ($actif) {
-                $actif = false;
-            } else {
-                $actif = true;
-            }
-        }
-        if ($actif) {
-            $adresse = $adresse . '&' . $nom . '=1';
-        }
-    }
-    return $adresse;
+    return htmlspecialchars((string) $valeur);
 }
 
 // Protège un texte avant de l'afficher dans le HTML (évite les failles XSS).
 function texte($valeur)
 {
-    return htmlspecialchars((string) $valeur);
+    if ($metres < 1000) {
+        return $metres . ' m';
+    }
+    return number_format($metres / 1000, 1, ',', '') . ' km';
 }
+?>
