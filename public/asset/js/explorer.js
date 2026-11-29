@@ -1,240 +1,195 @@
-// Ce fichier dessine seulement la carte.
-// La liste des restos est déjà affichée par la vue PHP.
+// Script de la page Explorer : géolocalisation, carte et fiche restaurant
 
 var carte = null;
-var campus = null;
-var lieux = [];
-var parId = {};
-var pastilles = {};
+var depart = null;
+var restaurants = [];
+var restoParId = {};
+var bulles = {};
+var maxBulles = 8; // On affiche 8 bulles au départ pour garder la carte lisible
 
-demarrer();
-
-// On lit les restos, puis on lance la carte.
-function demarrer() {
-    var bouton = document.getElementById('plusf');
-    if (bouton) {
-        bouton.onclick = plusDeFiltres;
-    }
-
-    var bloc = document.getElementById('donnees-explorer');
-    if (!bloc) {
-        return;
-    }
-
-    var donnees = JSON.parse(bloc.textContent);
-    campus = donnees.campus;
-    lieux = donnees.lieux;
-    var i;
-    for (i = 0; i < donnees.liste.length; i++) {
-        parId[donnees.liste[i].id] = donnees.liste[i];
-    }
-    creerCarte();
+// 1. Bouton "Ma position" : récupère les coordonnées GPS du navigateur
+var btnPosition = document.getElementById('position');
+if (btnPosition) {
+    btnPosition.onclick = function () {
+        if (!navigator.geolocation) {
+            alert("La géolocalisation n'est pas supportée par ce navigateur.");
+            return;
+        }
+        btnPosition.textContent = 'Localisation...';
+        navigator.geolocation.getCurrentPosition(
+            function (pos) {
+                window.location.href = 'index.php?page=explorer&lat=' + pos.coords.latitude + '&lng=' + pos.coords.longitude;
+            },
+            function () {
+                btnPosition.textContent = 'Ma position';
+                alert("Impossible de récupérer ta position. Vérifie les autorisations du navigateur.");
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    };
 }
 
-// Montre ou cache Burger, Poulet, Pizza...
-function plusDeFiltres() {
-    var bloc = document.getElementById('suite');
-    if (bloc.classList.contains('on')) {
-        bloc.classList.remove('on');
-        this.textContent = 'Plus de filtres';
-    } else {
-        bloc.classList.add('on');
-        this.textContent = 'Moins de filtres';
-    }
+// 2. Initialisation de la carte si on a un point de départ
+var blocDonnees = document.getElementById('donnees-explorer');
+if (blocDonnees) {
+    initialiserCarte(JSON.parse(blocDonnees.textContent));
 }
 
-function creerCarte() {
+function initialiserCarte(donnees) {
+    depart = donnees.depart;
+    restaurants = donnees.restaurants;
+
+    for (var i = 0; i < restaurants.length; i++) {
+        restoParId[restaurants[i].id] = restaurants[i];
+    }
+
     carte = new maplibregl.Map({
         container: 'carte',
         style: 'https://tiles.openfreemap.org/styles/fiord',
-        center: [campus.lng, campus.lat],
-        zoom: 14.4
+        center: [depart.lng, depart.lat],
+        zoom: 15
     });
-    carte.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
     carte.dragRotate.disable();
-    carte.on('load', cartePrete);
-    document.getElementById('ici').onclick = recentrer;
-    document.querySelector('.liste').onclick = clicListe;
+
+    // Boutons + / - / recentrer sur la carte
+    document.getElementById('zoom-plus').onclick = function () { carte.zoomIn(); };
+    document.getElementById('zoom-moins').onclick = function () { carte.zoomOut(); };
+    document.getElementById('ici').onclick = cadrerCarte;
+
+    carte.on('load', function () {
+        carte.resize();
+
+        // Marqueur bleu pour l'établissement ou la position de l'étudiant
+        var elDepart = document.createElement('div');
+        elDepart.className = 'nous';
+        elDepart.innerHTML = '<div class="point"></div><div class="campus"></div>';
+        elDepart.querySelector('.campus').textContent = depart.nom;
+        new maplibregl.Marker({ element: elDepart }).setLngLat([depart.lng, depart.lat]).addTo(carte);
+
+        // Bulles de prix pour les restaurants les plus proches
+        for (var i = 0; i < restaurants.length && i < maxBulles; i++) {
+            creerBulle(restaurants[i]);
+        }
+
+        // Cadrage sur le point de départ et les restaurants proches
+        cadrerCarte();
+
+        if (restaurants.length > 0) {
+            ouvrirFiche(restaurants[0], false);
+        }
+    });
+
+    window.addEventListener('resize', function () {
+        carte.resize();
+    });
+
+    document.getElementById('fermer').onclick = function () {
+        document.getElementById('fiche').style.display = 'none';
+    };
+
+    // Clic sur un restaurant dans la colonne de gauche
+    document.querySelector('.liste').onclick = function (e) {
+        var lien = e.target.closest('.ouvrir');
+        if (lien) {
+            e.preventDefault();
+            ouvrirFiche(restoParId[lien.getAttribute('data-id')], true);
+        }
+    };
 }
 
-function cartePrete() {
-    var bloc = document.createElement('div');
-    bloc.className = 'nous';
-
-    var point = document.createElement('div');
-    point.className = 'point';
-
-    var pastille = document.createElement('div');
-    pastille.className = 'campus';
-    pastille.textContent = campus.nom;
-
-    bloc.appendChild(point);
-    bloc.appendChild(pastille);
-    new maplibregl.Marker({ element: bloc, anchor: 'center' }).setLngLat([campus.lng, campus.lat]).addTo(carte);
-
-    var i;
-    for (i = 0; i < lieux.length; i++) {
-        parId[lieux[i].id] = lieux[i];
-        poserPrix(lieux[i]);
+// Centre la carte pour voir le point de départ et les restaurants autour
+function cadrerCarte() {
+    var zone = new maplibregl.LngLatBounds([depart.lng, depart.lat], [depart.lng, depart.lat]);
+    for (var i = 0; i < restaurants.length && i < maxBulles; i++) {
+        zone.extend([restaurants[i].lng, restaurants[i].lat]);
     }
-
-    carte.on('moveend', espacer);
-    carte.resize();
-    carte.jumpTo({ center: [campus.lng, campus.lat], zoom: 14.4 });
-
-    if (lieux.length == 1) {
-        ouvrirFiche(lieux[0]);
-    } else {
-        espacer();
-    }
+    carte.fitBounds(zone, {
+        padding: { top: 170, bottom: 90, left: 70, right: 70 },
+        maxZoom: 15.8
+    });
 }
 
-// Pose le prix du resto sur la carte.
-function poserPrix(resto) {
+// Ajoute une bulle de prix sur la carte pour un restaurant
+function creerBulle(resto) {
     var bouton = document.createElement('button');
     bouton.type = 'button';
     bouton.className = 'bulle';
     bouton.textContent = resto.euro;
     bouton.onclick = function () {
-        ouvrirFiche(resto);
+        ouvrirFiche(resto, true);
     };
 
-    pastilles[resto.id] = new maplibregl.Marker({ element: bouton, anchor: 'bottom' })
+    bulles[resto.id] = new maplibregl.Marker({ element: bouton, anchor: 'bottom' })
         .setLngLat([resto.lng, resto.lat])
         .addTo(carte);
 }
 
-// Ouvre la fiche du resto cliqué.
-function ouvrirFiche(resto) {
+// Formate les mètres en "350 m" ou "1,2 km"
+function formaterDistance(metres) {
+    if (metres < 1000) {
+        return metres + ' m';
+    }
+    return (metres / 1000).toFixed(1).replace('.', ',') + ' km';
+}
+
+// Affiche la fiche d'un restaurant et met sa bulle en surbrillance
+function ouvrirFiche(resto, deplacerCarte) {
     if (!resto) {
         return;
     }
 
-    var bulles = document.querySelectorAll('.bulle');
-    var i;
-    for (i = 0; i < bulles.length; i++) {
-        bulles[i].classList.remove('on');
+    if (!bulles[resto.id]) {
+        creerBulle(resto);
     }
 
-    if (!pastilles[resto.id]) {
-        poserPrix(resto);
-    }
+    // On retire l'état actif des autres bulles et lignes
+    document.querySelectorAll('.bulle.on, .item.on').forEach(function (el) {
+        el.classList.remove('on');
+    });
 
-    var prix = pastilles[resto.id].getElement();
-    prix.classList.add('on');
-    if (prix.parentElement) {
-        prix.parentElement.style.zIndex = '8';
-    }
+    var bulle = bulles[resto.id].getElement();
+    bulle.classList.add('on');
+    bulle.parentElement.style.zIndex = '8';
 
-    espacer();
-
-    var zoom = carte.getZoom();
-    if (zoom < 15.4) {
-        zoom = 15.4;
-    }
-    carte.easeTo({ center: [resto.lng, resto.lat], zoom: zoom });
-
-    var lignes = document.querySelectorAll('.item');
-    for (i = 0; i < lignes.length; i++) {
-        lignes[i].classList.remove('on');
-    }
     var ligne = document.getElementById('row-' + resto.id);
     if (ligne) {
         ligne.classList.add('on');
-        ligne.scrollIntoView({ block: 'nearest' });
+        if (deplacerCarte) {
+            ligne.scrollIntoView({ block: 'nearest' });
+        }
     }
 
-    document.getElementById('fiche').style.display = 'block';
+    // Si l'utilisateur a cliqué sur le resto, on cadre entre le départ et ce resto
+    if (deplacerCarte) {
+        var zone = new maplibregl.LngLatBounds([depart.lng, depart.lat], [depart.lng, depart.lat]);
+        zone.extend([resto.lng, resto.lat]);
+        carte.fitBounds(zone, {
+            padding: { top: 170, bottom: 90, left: 90, right: 90 },
+            maxZoom: 16.2
+        });
+    }
 
-    var avatar = document.getElementById('fiche-av');
-    avatar.textContent = resto.sigle;
-    avatar.style.background = resto.fond;
-    avatar.style.color = resto.encre;
+    // Remplissage des textes de la fiche
+    var sigle = document.getElementById('fiche-sigle');
+    sigle.textContent = resto.sigle;
+    sigle.className = 'av c' + resto.couleur;
+
+    var infosMarche = resto.min + ' min à pied · ' + formaterDistance(resto.metres);
+    if (resto.horaire_connu && resto.ouvert) {
+        infosMarche += ' · Ouvert';
+    }
 
     document.getElementById('fiche-nom').textContent = resto.nom;
+    document.getElementById('fiche-min').textContent = infosMarche;
+    document.getElementById('fiche-detail').textContent = resto.rue ? (resto.euro + ' · ' + resto.rue) : resto.euro;
 
-    var texteMin = resto.min + ' min à pied';
-    if (resto.connu && resto.ouvert) {
-        texteMin = texteMin + ' · Ouvert';
-    }
-    document.getElementById('fiche-min').textContent = texteMin;
+    // Liens Google Maps (fiche et itinéraire à pied depuis le point de départ)
+    var rechercheMaps = encodeURIComponent(resto.nom + ' ' + resto.rue);
+    document.getElementById('fiche-voir').href = 'https://www.google.com/maps/search/?api=1&query=' + rechercheMaps;
+    document.getElementById('fiche-aller').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking'
+        + '&origin=' + depart.lat + ',' + depart.lng
+        + '&destination=' + resto.lat + ',' + resto.lng;
 
-    var texteRue = resto.euro;
-    if (resto.badges) {
-        texteRue = texteRue + ' · ' + resto.badges;
-    }
-    texteRue = texteRue + ' · ' + resto.rue;
-    document.getElementById('fiche-rue').textContent = texteRue;
-
-    var adresse = encodeURIComponent(resto.nom + ' ' + resto.rue + ' ' + campus.ville);
-    document.getElementById('fiche-voir').href = 'https://www.google.com/maps/search/?api=1&query=' + adresse;
-    document.getElementById('fiche-aller').href = 'https://www.google.com/maps/dir/?api=1&destination=' + adresse;
-}
-
-// Cache les prix qui se touchent. Le prix orange reste visible.
-function espacer() {
-    var gardes = [];
-    gardes.push(carte.project([campus.lng, campus.lat]));
-
-    var i;
-    for (i = 0; i < lieux.length; i++) {
-        if (!pastilles[lieux[i].id]) {
-            continue;
-        }
-        var elu = pastilles[lieux[i].id].getElement();
-        if (elu.classList.contains('on')) {
-            elu.style.visibility = 'visible';
-            gardes.push(carte.project([lieux[i].lng, lieux[i].lat]));
-        }
-    }
-
-    for (i = 0; i < lieux.length; i++) {
-        if (!pastilles[lieux[i].id]) {
-            continue;
-        }
-        var bouton = pastilles[lieux[i].id].getElement();
-        if (bouton.classList.contains('on')) {
-            continue;
-        }
-
-        var point = carte.project([lieux[i].lng, lieux[i].lat]);
-        var tropPres = false;
-        var j;
-        for (j = 0; j < gardes.length; j++) {
-            var dx = point.x - gardes[j].x;
-            var dy = point.y - gardes[j].y;
-            var minimum = 80 * 80;
-            if (j == 0) {
-                minimum = 160 * 160;
-            }
-            if ((dx * dx) + (dy * dy) < minimum) {
-                tropPres = true;
-            }
-        }
-
-        if (tropPres) {
-            bouton.style.visibility = 'hidden';
-        } else {
-            bouton.style.visibility = 'visible';
-            gardes.push(point);
-        }
-    }
-}
-
-function recentrer() {
-    carte.easeTo({ center: [campus.lng, campus.lat], zoom: 14.4 });
-}
-
-// Un clic sur une ligne ouvre la fiche, sans changer de page.
-function clicListe(evenement) {
-    var element = evenement.target;
-    while (element) {
-        if (element.classList && element.classList.contains('ouvrir')) {
-            evenement.preventDefault();
-            var id = element.getAttribute('data-id');
-            ouvrirFiche(parId[id]);
-            return;
-        }
-        element = element.parentElement;
-    }
+    document.getElementById('fiche').style.display = 'block';
 }
