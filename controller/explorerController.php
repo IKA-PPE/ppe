@@ -170,12 +170,20 @@ foreach ($filtresPlus as $cle => $libelle) {
 
 // Sécurise les chaînes affichées dans le HTML (protection XSS)
 function texte($valeur)
+$suite = false;
+if ($f['pres'] || $f['burger'] || $f['poulet'] || $f['pizza'] || $f['sushi'] || $f['tacos']) {
+    $suite = true;
+}
+
+// Construit le lien d'un filtre : garde la recherche et les filtres actifs,
+// et allume ou éteint le filtre $changer.
+function lienExplorer($q, $f, $changer)
 {
     return htmlspecialchars((string) $valeur);
 }
 
-// Formate une distance en mètres ou en kilomètres (ex: 350 m ou 1,2 km)
-function distance($metres)
+// Protège un texte avant de l'afficher dans le HTML (évite les failles XSS).
+function texte($valeur)
 {
     if ($metres < 1000) {
         return $metres . ' m';

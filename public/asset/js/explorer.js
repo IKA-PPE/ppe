@@ -43,6 +43,8 @@ function initialiserCarte(donnees) {
         restoParId[restaurants[i].id] = restaurants[i];
     }
 
+// Crée la carte centrée sur le campus et branche les boutons (recentrer, liste).
+function creerCarte() {
     carte = new maplibregl.Map({
         container: 'carte',
         style: 'https://tiles.openfreemap.org/styles/fiord',
@@ -52,10 +54,10 @@ function initialiserCarte(donnees) {
 
     carte.dragRotate.disable();
 
-    // Boutons + / - / recentrer sur la carte
-    document.getElementById('zoom-plus').onclick = function () { carte.zoomIn(); };
-    document.getElementById('zoom-moins').onclick = function () { carte.zoomOut(); };
-    document.getElementById('ici').onclick = cadrerCarte;
+// Quand la carte est chargée : pose le point du campus et les prix des restos.
+function cartePrete() {
+    var bloc = document.createElement('div');
+    bloc.className = 'nous';
 
     carte.on('load', function () {
         carte.resize();
@@ -184,12 +186,10 @@ function ouvrirFiche(resto, deplacerCarte) {
     document.getElementById('fiche-min').textContent = infosMarche;
     document.getElementById('fiche-detail').textContent = resto.rue ? (resto.euro + ' · ' + resto.rue) : resto.euro;
 
-    // Liens Google Maps (fiche et itinéraire à pied depuis le point de départ)
-    var rechercheMaps = encodeURIComponent(resto.nom + ' ' + resto.rue);
-    document.getElementById('fiche-voir').href = 'https://www.google.com/maps/search/?api=1&query=' + rechercheMaps;
-    document.getElementById('fiche-aller').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking'
-        + '&origin=' + depart.lat + ',' + depart.lng
-        + '&destination=' + resto.lat + ',' + resto.lng;
+// Bouton "ici" : ramène la carte sur le campus.
+function recentrer() {
+    carte.easeTo({ center: [campus.lng, campus.lat], zoom: 14.4 });
+}
 
     document.getElementById('fiche').style.display = 'block';
 }

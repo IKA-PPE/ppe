@@ -5,6 +5,7 @@ class ExplorerModel
 {
     private $bdd;
 
+    // Garde la connexion à la base de données pour les requêtes du modèle.
     public function __construct($bdd)
     {
         $this->bdd = $bdd;
@@ -297,9 +298,8 @@ class ExplorerModel
             ),
         );
     }
-
-    // Estime la distance en mètres entre deux points GPS (vol d'oiseau x 1.25)
-    private function estimerMetres($lat1, $lng1, $lat2, $lng2)
+    // Renvoie la valeur d'un tag OpenStreetMap, ou '' s'il n'existe pas.
+    private function lire($tags, $cle)
     {
         $nord = ($lat1 - $lat2) * 111320;
         $est = ($lng1 - $lng2) * 111320 * cos(deg2rad($lat2));
@@ -307,9 +307,8 @@ class ExplorerModel
 
         return (int) round($volOiseau * 1.25);
     }
-
-    // Vérifie si un texte contient un des mots de la liste
-    private function contientMot($texte, $mots)
+    // true si le texte contient au moins un des mots de la liste.
+    private function contient($texte, $mots)
     {
         foreach ($mots as $mot) {
             if (str_contains($texte, $mot)) {
