@@ -228,11 +228,63 @@ class ExplorerModel
         $resto['sushi']  = $this->contientMot($texte, array('sushi', 'japon'));
         $resto['tacos']  = $this->contientMot($texte, array('taco'));
 
-        // 3 premières lettres du nom et numéro de couleur (0 à 4)
+        // 3 premières lettres du nom et couleur de la pastille
         $resto['sigle'] = mb_strtoupper(mb_substr(trim($resto['nom']), 0, 3));
         $resto['couleur'] = strlen($resto['nom']) % 5;
 
+        // Couleurs et champs utilisés aussi par les autres pages (accueil, roulette, budget)
+        $couleurs = array('#ff6b3d', '#e11d48', '#e7c4a0', '#f97316', '#fb7185');
+        $resto['fond'] = $couleurs[$resto['couleur']];
+        $resto['encre'] = ($resto['fond'] == '#e7c4a0') ? '#3f2a1d' : '#fff';
+        $resto['petit'] = $resto['prix'];
+        $resto['connu'] = $resto['horaire_connu'];
+
+        $badges = array();
+        if ($resto['halal']) { $badges[] = 'Halal'; }
+        if ($resto['prix'])  { $badges[] = '≤ 10 €'; }
+        if ($resto['vege'])  { $badges[] = 'Végé'; }
+        $resto['badges'] = implode(' · ', $badges);
+
         return $resto;
+    }
+
+    // Méthodes de compatibilité utilisées par les pages Accueil, Budget, Compte et Roulette
+    public function campusDe($idUtilisateur)
+    {
+        return $this->getEtablissement($idUtilisateur);
+    }
+
+    public function autour($lat, $lng)
+    {
+        return $this->getRestaurantsProches($lat, $lng);
+    }
+
+    public function infos($resto)
+    {
+        return $this->ajouterInfos($resto);
+    }
+
+    public function filtrer($tous, $recherche, $filtres, $idsRoulette)
+    {
+        $lieux = array();
+        $roulette = array();
+
+        foreach ($tous as $resto) {
+            $resto = $this->ajouterInfos($resto);
+            $resto['dans'] = in_array($resto['id'], $idsRoulette);
+            if ($resto['dans']) {
+                $roulette[] = $resto;
+            }
+            if ($resto['min'] <= 15 && $this->correspond($resto, $recherche, $filtres)) {
+                $lieux[] = $resto;
+            }
+        }
+
+        return array(
+            'liste'    => array_slice($lieux, 0, 40),
+            'lieux'    => $lieux,
+            'roulette' => $roulette,
+        );
     }
 
     // Retourne true si le restaurant correspond à la recherche et aux filtres actifs
@@ -298,8 +350,9 @@ class ExplorerModel
             ),
         );
     }
-    // Renvoie la valeur d'un tag OpenStreetMap, ou '' s'il n'existe pas.
-    private function lire($tags, $cle)
+
+    // Estime la distance en mètres entre deux points GPS (vol d'oiseau x 1.25)
+    private function estimerMetres($lat1, $lng1, $lat2, $lng2)
     {
         $nord = ($lat1 - $lat2) * 111320;
         $est = ($lng1 - $lng2) * 111320 * cos(deg2rad($lat2));
@@ -307,8 +360,9 @@ class ExplorerModel
 
         return (int) round($volOiseau * 1.25);
     }
-    // true si le texte contient au moins un des mots de la liste.
-    private function contient($texte, $mots)
+
+    // Vérifie si un texte contient un des mots de la liste
+    private function contientMot($texte, $mots)
     {
         foreach ($mots as $mot) {
             if (str_contains($texte, $mot)) {

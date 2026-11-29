@@ -1,7 +1,7 @@
 <?php
 // Contrôleur de la page Explorer : prépare les données pour la vue
 
-include(__DIR__ . '/../model/ExplorerModel.php');
+include_once(__DIR__ . '/../model/ExplorerModel.php');
 include(__DIR__ . '/../private/bdd.php');
 
 if (session_status() == PHP_SESSION_NONE) {
@@ -169,21 +169,15 @@ foreach ($filtresPlus as $cle => $libelle) {
 }
 
 // Sécurise les chaînes affichées dans le HTML (protection XSS)
-function texte($valeur)
-$suite = false;
-if ($f['pres'] || $f['burger'] || $f['poulet'] || $f['pizza'] || $f['sushi'] || $f['tacos']) {
-    $suite = true;
+if (!function_exists('texte')) {
+    function texte($valeur)
+    {
+        return htmlspecialchars((string) $valeur);
+    }
 }
 
-// Construit le lien d'un filtre : garde la recherche et les filtres actifs,
-// et allume ou éteint le filtre $changer.
-function lienExplorer($q, $f, $changer)
-{
-    return htmlspecialchars((string) $valeur);
-}
-
-// Protège un texte avant de l'afficher dans le HTML (évite les failles XSS).
-function texte($valeur)
+// Formate une distance en mètres ou en kilomètres (ex: 350 m ou 1,2 km)
+function distance($metres)
 {
     if ($metres < 1000) {
         return $metres . ' m';
