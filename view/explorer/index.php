@@ -1,6 +1,6 @@
 <?php include('controller/explorerController.php'); ?>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="public/asset/css/explorer.css?v=9">
+<link rel="stylesheet" href="public/asset/css/explorer.css?v=11">
 
 <div class="ex">
 

@@ -481,19 +481,42 @@ summary {
     color: #3b82f6;
 }
 
-/* Responsive mobile / tablette */
+/* Responsive mobile / tablette : carte en haut, liste en dessous */
 @media (max-width: 1023px) {
     .ex {
-        flex-direction: column;
+        flex-direction: column-reverse;
         height: auto;
     }
 
     .liste {
-        width: auto;
-        max-height: 60vh;
+        width: 100%;
+        flex: none;
+        max-height: none;
+        padding: 16px;
     }
 
     .zone {
-        height: 450px;
+        width: 100%;
+        flex: none;
+        height: 400px;
+    }
+
+    .fiche {
+        width: calc(100% - 76px);
+        max-width: 320px;
+        left: 12px;
+        transform: none;
+        top: 12px;
+        padding: 12px;
+    }
+
+    .bas {
+        bottom: 12px;
+        font-size: 13px;
+        max-width: calc(100% - 24px);
+    }
+
+    .bas b {
+        display: none;
     }
 }
