@@ -33,12 +33,12 @@ class ExplorerModel
         return $etablissement;
     }
 
-    // Récupère tous les restaurants dans un rayon de 1500 m autour d'une position
+    // Récupère tous les restaurants dans un rayon de 1200 m (~15 min à pied) autour d'une position
     public function getRestaurantsProches($lat, $lng)
     {
         // Requête envoyée à OpenStreetMap (Overpass) pour trouver les restaurants et fast-foods
-        $zone = 'around:1500,' . $lat . ',' . $lng;
-        $requete = '[out:json][timeout:25];('
+        $zone = 'around:1200,' . $lat . ',' . $lng;
+        $requete = '[out:json][timeout:15];('
             . 'node["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');'
             . 'way["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');'
             . ');out center tags;';
@@ -125,7 +125,7 @@ class ExplorerModel
             curl_setopt($curl, CURLOPT_POST, true);
             curl_setopt($curl, CURLOPT_POSTFIELDS, 'data=' . urlencode($requete));
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($curl, CURLOPT_TIMEOUT, 20);
+            curl_setopt($curl, CURLOPT_TIMEOUT, 10);
             curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
             $reponse = curl_exec($curl);
             curl_close($curl);
@@ -139,14 +139,14 @@ class ExplorerModel
         return array();
     }
 
-    // Calcule la vraie distance à pied (en suivant les rues) pour les 90 restaurants les plus proches
+    // Calcule la vraie distance à pied (en suivant les rues) pour les 60 restaurants les plus proches
     public function calculerVraiesDistances($restaurants, $latDepart, $lngDepart)
     {
         if (empty($restaurants)) {
             return $restaurants;
         }
 
-        $nb = min(count($restaurants), 90);
+        $nb = min(count($restaurants), 60);
         $coordonnees = $lngDepart . ',' . $latDepart;
 
         for ($i = 0; $i < $nb; $i++) {
@@ -157,7 +157,7 @@ class ExplorerModel
 
         $curl = curl_init($url);
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($curl, CURLOPT_TIMEOUT, 10);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 5);
         curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
         $reponse = curl_exec($curl);
         curl_close($curl);

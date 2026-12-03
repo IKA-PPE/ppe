@@ -69,7 +69,13 @@ class ExplorerController
     // Récupère les restaurants autour du point de départ (avec mise en session pour éviter de rappeler l'API)
     public function getRestaurants($depart)
     {
-        $cleSession = 'restos_v2_' . round($depart['lat'], 4) . '_' . round($depart['lng'], 4);
+        // Arrondi à 3 décimales (~100 m) pour réutiliser le cache même si le GPS bouge légèrement
+        $cleSession = 'restos_v2_' . round($depart['lat'], 3) . '_' . round($depart['lng'], 3);
+
+        // Si c'est l'établissement et que l'Accueil a déjà chargé ses restos, on les réutilise directement
+        if (isset($depart['id']) && !empty($_SESSION['pres_' . $depart['id']])) {
+            return $_SESSION['pres_' . $depart['id']];
+        }
 
         if (empty($_SESSION[$cleSession])) {
             $resultats = $this->explorerModel->getRestaurantsProches($depart['lat'], $depart['lng']);

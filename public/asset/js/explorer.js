@@ -16,6 +16,7 @@ if (btnPosition) {
             return;
         }
         btnPosition.textContent = 'Localisation...';
+        // enableHighAccuracy: false utilise le Wi-Fi/réseau (immédiat) et maximumAge garde la position 5 min en cache
         navigator.geolocation.getCurrentPosition(
             function (pos) {
                 window.location.href = 'index.php?page=explorer&lat=' + pos.coords.latitude + '&lng=' + pos.coords.longitude;
@@ -24,7 +25,7 @@ if (btnPosition) {
                 btnPosition.textContent = 'Ma position';
                 alert("Impossible de récupérer ta position. Vérifie les autorisations du navigateur.");
             },
-            { enableHighAccuracy: true, timeout: 10000 }
+            { enableHighAccuracy: false, maximumAge: 300000, timeout: 5000 }
         );
     };
 }

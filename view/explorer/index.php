@@ -140,4 +140,4 @@
     <script id="donnees-explorer" type="application/json"><?php echo json_encode(array('depart' => $depart, 'restaurants' => $restaurants), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS); ?></script>
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <?php } ?>
-<script src="public/asset/js/explorer.js?v=10"></script>
+<script src="public/asset/js/explorer.js?v=11"></script>
