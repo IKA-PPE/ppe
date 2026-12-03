@@ -107,6 +107,37 @@ class ExplorerController
             'restosRoulette' => $restosRoulette,
         );
     }
+
+    // Ajoute les restos sélectionnés (y compris depuis "Ma position") dans le cache lu par la Roulette
+    public function synchroniserRoulette($restosRoulette)
+    {
+        if (empty($restosRoulette)) {
+            return;
+        }
+
+        $campus = $this->explorerModel->getEtablissement($_SESSION['user_id']);
+        if (!$campus) {
+            return;
+        }
+
+        $cleCampus = 'pres_' . $campus['id'];
+        if (empty($_SESSION[$cleCampus]) || !is_array($_SESSION[$cleCampus])) {
+            $_SESSION[$cleCampus] = $this->explorerModel->getRestaurantsProches($campus['lat'], $campus['lng']);
+        }
+
+        foreach ($restosRoulette as $resto) {
+            $dejaPresent = false;
+            foreach ($_SESSION[$cleCampus] as $existant) {
+                if ($existant['id'] == $resto['id']) {
+                    $dejaPresent = true;
+                    break;
+                }
+            }
+            if (!$dejaPresent) {
+                $_SESSION[$cleCampus][] = $resto;
+            }
+        }
+    }
 }
 
 // --- Exécution du contrôleur pour préparer les variables de la vue ---
@@ -156,6 +187,7 @@ if ($depart == null) {
     $resultat = $explorerController->filtrerRestaurants($tousLesRestos, $recherche, $filtresActifs);
     $restaurants = $resultat['restaurants'];
     $restosRoulette = $resultat['restosRoulette'];
+    $explorerController->synchroniserRoulette($restosRoulette);
 }
 
 $nombre = count($restaurants);
