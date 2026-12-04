@@ -77,11 +77,18 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
                     </label>
                     <label class="flex items-center gap-3 min-h-12 border-t border-white/10 ml-4 pr-4">
                         <span class="w-28 shrink-0">Établissement</span>
-                        <input type="text" name="etablissement" required autocomplete="organization" placeholder="IUT Paris Rives"
+                        <input type="text" name="etablissement" required data-lieu autocomplete="off" placeholder="IUT Paris Rives de Seine"
                             value="<?= htmlspecialchars($ancien['etablissement'] ?? '') ?>"
                             class="flex-1 min-w-0 bg-transparent py-3 outline-none placeholder:text-texte-3">
                     </label>
                 </div>
+
+                <!-- Suggestions d'établissement : la position choisie part dans les champs cachés -->
+                <div class="lieu-liste" hidden></div>
+                <p class="lieu-etat <?= !empty($ancien['etab_lat']) ? 'lieu-ok' : '' ?>"><?= !empty($ancien['etab_lat']) ? 'Localisé à ' . htmlspecialchars($ancien['etab_ville'] ?: 'cet endroit') : '' ?></p>
+                <?php foreach (['etab_lat', 'etab_lng', 'etab_ville', 'etab_adresse'] as $champ): ?>
+                    <input type="hidden" name="<?= $champ ?>" value="<?= htmlspecialchars($ancien[$champ] ?? '') ?>">
+                <?php endforeach ?>
 
                 <!-- Mot de passe -->
                 <div class="mt-4 rounded-[14px] bg-surface-1 border border-white/10 overflow-hidden focus-within:border-accent/60 transition-colors">
@@ -114,3 +121,5 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
         </div>
     </section>
 </div>
+<link rel="stylesheet" href="public/asset/css/etablissement.css?v=1">
+<script src="public/asset/js/etablissement.js?v=2"></script>

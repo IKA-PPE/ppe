@@ -109,7 +109,7 @@ $restosRoulette = [];
 $message        = '';
 
 if (!$depart) {
-    $message = "Adresse de l'établissement introuvable. Utilise le bouton « Ma position ».";
+    $message = "Ton établissement n'est pas encore placé sur la carte : choisis-le dans Compte (liste des suggestions) ou utilise « Ma position ».";
 } else {
     $choix          = $controller->filtrer($controller->getRestaurants($depart), $recherche, $filtresActifs);
     $restaurants    = $choix['liste'];
