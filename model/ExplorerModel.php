@@ -126,7 +126,7 @@ class ExplorerModel
             curl_setopt($curl, CURLOPT_POSTFIELDS, 'data=' . urlencode($requete));
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($curl, CURLOPT_TIMEOUT, 10);
-            curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
+            curl_setopt($curl, CURLOPT_USERAGENT, 'FoodFinderPPE/1.0');
             $reponse = curl_exec($curl);
             curl_close($curl);
 
@@ -158,7 +158,7 @@ class ExplorerModel
         $curl = curl_init($url);
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($curl, CURLOPT_TIMEOUT, 5);
-        curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
+        curl_setopt($curl, CURLOPT_USERAGENT, 'FoodFinderPPE/1.0');
         $reponse = curl_exec($curl);
         curl_close($curl);
 

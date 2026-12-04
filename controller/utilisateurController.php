@@ -61,7 +61,7 @@
 
             // Connexion automatique après l'inscription
             $this->ouvrirSession($this->utilisateur->trouverParId($id));
-            $_SESSION['flash'] = ['type' => 'succes', 'message' => 'Bienvenue sur Graille, ' . $prenom . ' !'];
+            $_SESSION['flash'] = ['type' => 'succes', 'message' => 'Bienvenue sur FoodFinder, ' . $prenom . ' !'];
             header('Location: ../index.php?page=dashboard');
             exit();
         }

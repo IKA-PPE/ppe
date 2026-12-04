@@ -14,7 +14,7 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
             <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] shadow-lg shadow-accent/30 flex items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
             </span>
-            <span class="text-xl font-bold tracking-tight">Graille</span>
+            <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
 
         <div class="relative mt-20">
@@ -59,7 +59,7 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
                 <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] flex items-center justify-center">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
                 </span>
-                <span class="text-xl font-bold tracking-tight">Graille</span>
+                <span class="text-xl font-bold tracking-tight">FoodFinder</span>
             </a>
 
             <h1 class="text-[32px] font-bold tracking-tight leading-tight">Content de te revoir</h1>

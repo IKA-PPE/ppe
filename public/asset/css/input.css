@@ -5,7 +5,7 @@
 @source "../../../controller";
 @source "../../../index.php";
 
-/* Couleurs et police de la maquette Graille (thème sombre façon iOS) */
+/* Couleurs et police de la maquette FoodFinder (thème sombre façon iOS) */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Graille</title>
+    <title>FoodFinder</title>
     <link rel="stylesheet" href="public/asset/css/output.css?v=3">
     <?php if (!empty($pageCss)): ?>
         <link rel="stylesheet" href="public/asset/css/<?= $pageCss ?>.css?v=2">
@@ -22,7 +22,7 @@
                     <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
                 </svg>
             </span>
-            <span class="text-xl font-bold tracking-tight">Graille</span>
+            <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
 
         <nav class="flex lg:flex-col gap-1 overflow-x-auto">
@@ -117,7 +117,7 @@
                     <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
                 </svg>
             </span>
-            <span class="text-xl font-bold tracking-tight">Graille</span>
+            <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
         <div class="flex items-center gap-2">
             <a href="index.php?page=connexion" class="rounded-xl px-4 py-2 font-medium text-texte-2 hover:text-texte transition-colors">Connexion</a>

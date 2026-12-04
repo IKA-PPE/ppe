@@ -57,7 +57,7 @@ class utilisateur
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'GraillePPE/1.0');
+        curl_setopt($ch, CURLOPT_USERAGENT, 'FoodFinderPPE/1.0');
         $liste = json_decode((string) curl_exec($ch), true);
         curl_close($ch);
 
