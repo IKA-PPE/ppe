@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FoodFinder</title>
+    <link rel="icon" type="image/svg+xml" href="public/asset/img/favicon.svg">
+    <link rel="apple-touch-icon" href="public/asset/img/apple-touch-icon.png">
     <link rel="stylesheet" href="public/asset/css/output.css?v=3">
     <?php if (!empty($pageCss)): ?>
         <link rel="stylesheet" href="public/asset/css/<?= $pageCss ?>.css?v=2">
@@ -18,9 +20,7 @@
 
         <a href="index.php?page=dashboard" class="flex items-center gap-2.5 px-2 lg:mb-5 mr-auto lg:mr-0">
             <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] shadow-lg shadow-accent/30 flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                    <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h3M4 12.9h3M20 19V7h-3M20 12.9h-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 8.6C8.6 6.2 10.1 5.2 12 5.2s3.4 1 3.4 3.4z" fill="#fff"/><path d="M8.5 9.3l.95.55.95-.55.95.55.95-.55.95.55.95-.55.95.55.95-.55" fill="none" stroke="#7ee06a" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.2" y="10.2" width="7.6" height="1.5" rx=".75" fill="#7a2410"/><rect x="8.6" y="12.1" width="6.8" height="1.6" rx=".8" fill="#fff"/></svg>
             </span>
             <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
@@ -113,9 +113,7 @@
     <header class="max-w-5xl mx-auto px-6 pt-8 flex items-center justify-between">
         <a href="index.php?page=index" class="flex items-center gap-2.5">
             <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] shadow-lg shadow-accent/30 flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                    <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h3M4 12.9h3M20 19V7h-3M20 12.9h-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 8.6C8.6 6.2 10.1 5.2 12 5.2s3.4 1 3.4 3.4z" fill="#fff"/><path d="M8.5 9.3l.95.55.95-.55.95.55.95-.55.95.55.95-.55.95.55.95-.55" fill="none" stroke="#7ee06a" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.2" y="10.2" width="7.6" height="1.5" rx=".75" fill="#7a2410"/><rect x="8.6" y="12.1" width="6.8" height="1.6" rx=".8" fill="#fff"/></svg>
             </span>
             <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
