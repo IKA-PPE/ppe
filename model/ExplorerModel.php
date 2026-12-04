@@ -31,13 +31,101 @@ class ExplorerModel
         return $campus;
     }
 
+    // Les restos d'une zone sont gardés en base 7 jours : OpenStreetMap n'est appelé qu'une fois par campus.
+    const DUREE_CACHE = 604800;
+
+    // Zone que le navigateur doit charger lui-même quand le serveur n'a pas pu joindre OpenStreetMap
+    // (lue par view/layout/footer.php, qui ajoute alors public/asset/js/restos.js).
+    public static $aCharger = null;
+
+    // Une zone = position arrondie à ~100 m : le campus et « Ma position » partagent le même cache.
+    public static function cleZone($lat, $lng)
+    {
+        return sprintf('%.3f_%.3f', $lat, $lng);
+    }
+
     // Récupère les restaurants dans un rayon de 1200 m (~15 min à pied)
     public function autour($lat, $lng)
     {
-        $zone = 'around:1200,' . $lat . ',' . $lng;
-        $requete = '[out:json][timeout:15];(node["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');way["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . '););out center tags;';
+        $cle = self::cleZone($lat, $lng);
+        $cache = $this->lireCache($cle);
+        if ($cache && strtotime($cache['date_maj']) > time() - self::DUREE_CACHE) {
+            return $cache['restos'];
+        }
 
-        $elements = $this->appelerOverpass($requete);
+        // Si le serveur n'a pas pu joindre OpenStreetMap il y a moins de 15 min, on ne refait pas
+        // attendre l'étudiant (jusqu'à 10 s) : on passe directement par son navigateur.
+        $elements = null;
+        $serveurBloque = isset($_SESSION['overpass_ko']) && time() - $_SESSION['overpass_ko'] < 900;
+        if (!$serveurBloque) {
+            $elements = $this->appelerOverpass($this->requeteOverpass($lat, $lng));
+            if ($elements === null) {
+                $_SESSION['overpass_ko'] = time();
+            }
+        }
+        if ($elements !== null) {
+            $restaurants = $this->restosDepuis($elements, $lat, $lng, true);
+            $this->ecrireCache($cle, $restaurants);
+            return $restaurants;
+        }
+
+        // OpenStreetMap ne répond pas au serveur : une liste un peu ancienne vaut mieux que rien
+        if ($cache) {
+            return $cache['restos'];
+        }
+
+        // Rien en base : le navigateur de l'étudiant va interroger OpenStreetMap à la place du serveur
+        self::$aCharger = ['cle' => $cle, 'requete' => $this->requeteOverpass($lat, $lng)];
+        $_SESSION['restos_attendus'][$cle] = [$lat, $lng];
+        return $this->restosDepuis([], $lat, $lng, false);
+    }
+
+    // Enregistre les restos trouvés par le navigateur (voir controller/restosController.php).
+    // Les données viennent du client : on ne garde que les champs utiles, et seulement près de la zone.
+    public function enregistrerDepuisNavigateur($lat, $lng, $elements)
+    {
+        $tagsUtiles = ['name', 'amenity', 'cuisine', 'opening_hours', 'addr:housenumber', 'addr:street', 'diet:halal', 'diet:vegan'];
+        $propres = [];
+
+        foreach (array_slice($elements, 0, 4000) as $el) {
+            if (!is_array($el) || !isset($el['id'], $el['lat'], $el['lon']) || !is_numeric($el['id']) || !is_numeric($el['lat']) || !is_numeric($el['lon'])) {
+                continue;
+            }
+            if ($this->estimerMetres((float) $el['lat'], (float) $el['lon'], $lat, $lng) > 2500) {
+                continue;
+            }
+            $tags = [];
+            foreach ($tagsUtiles as $tag) {
+                if (isset($el['tags'][$tag]) && is_string($el['tags'][$tag])) {
+                    $tags[$tag] = mb_substr($el['tags'][$tag], 0, 200);
+                }
+            }
+            if (!in_array($tags['amenity'] ?? '', ['restaurant', 'fast_food'])) {
+                continue;
+            }
+            $propres[] = [
+                'type' => ($el['type'] ?? '') === 'way' ? 'way' : 'node',
+                'id'   => (int) $el['id'],
+                'lat'  => (float) $el['lat'],
+                'lon'  => (float) $el['lon'],
+                'tags' => $tags,
+            ];
+        }
+
+        $restaurants = $this->restosDepuis($propres, $lat, $lng, true);
+        $this->ecrireCache(self::cleZone($lat, $lng), $restaurants);
+        return count($restaurants);
+    }
+
+    private function requeteOverpass($lat, $lng)
+    {
+        $zone = 'around:1200,' . $lat . ',' . $lng;
+        return '[out:json][timeout:25];(node["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');way["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . '););out center tags;';
+    }
+
+    // Transforme la réponse d'OpenStreetMap en liste de restos triés par distance
+    private function restosDepuis($elements, $lat, $lng, $calculerDistances)
+    {
         $restaurants = [];
         $dejaVus = [];
 
@@ -88,10 +176,11 @@ class ExplorerModel
         }
 
         usort($restaurants, function ($a, $b) { return $a['metres'] - $b['metres']; });
-        return $this->vraiesDistances($restaurants, $lat, $lng);
+        return $calculerDistances ? $this->vraiesDistances($restaurants, $lat, $lng) : $restaurants;
     }
 
-    // Interroge OpenStreetMap avec un serveur de secours
+    // Interroge OpenStreetMap avec un serveur de secours.
+    // Renvoie la liste (éventuellement vide) ou null si aucun serveur n'a répondu correctement.
     private function appelerOverpass($requete)
     {
         $serveurs = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter'];
@@ -101,16 +190,50 @@ class ExplorerModel
                 CURLOPT_POST           => true,
                 CURLOPT_POSTFIELDS     => 'data=' . urlencode($requete),
                 CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 4,
                 CURLOPT_TIMEOUT        => 10,
                 CURLOPT_USERAGENT      => 'FoodFinderPPE/1.0',
             ]);
             $json = json_decode((string) curl_exec($ch), true);
             curl_close($ch);
-            if (!empty($json['elements'])) {
+            // « remark » = Overpass a coupé la requête (surcharge) : la réponse n'est pas complète
+            if (isset($json['elements']) && is_array($json['elements']) && empty($json['remark'])) {
                 return $json['elements'];
             }
         }
-        return [];
+        return null;
+    }
+
+    // Cache des restos par zone. La table est aussi dans script.sql ; on la crée ici
+    // pour les bases déjà en place (hébergement) qui ne l'ont pas encore.
+    private function preparerCache()
+    {
+        $this->bdd->exec("CREATE TABLE IF NOT EXISTS restos_zone (
+                              cle VARCHAR(30) PRIMARY KEY,
+                              restos MEDIUMTEXT NOT NULL,
+                              date_maj DATETIME NOT NULL
+                          )");
+    }
+
+    private function lireCache($cle)
+    {
+        $this->preparerCache();
+        $req = $this->bdd->prepare("SELECT restos, date_maj FROM restos_zone WHERE cle = ?");
+        $req->execute([$cle]);
+        $ligne = $req->fetch();
+        if (!$ligne) {
+            return null;
+        }
+        $restos = json_decode($ligne['restos'], true);
+        return is_array($restos) ? ['restos' => $restos, 'date_maj' => $ligne['date_maj']] : null;
+    }
+
+    private function ecrireCache($cle, $restaurants)
+    {
+        $this->preparerCache();
+        $req = $this->bdd->prepare("INSERT INTO restos_zone (cle, restos, date_maj) VALUES (?, ?, NOW())
+                                    ON DUPLICATE KEY UPDATE restos = VALUES(restos), date_maj = NOW()");
+        $req->execute([$cle, json_encode($restaurants, JSON_UNESCAPED_UNICODE)]);
     }
 
     // Calcule la vraie distance à pied par les rues pour les 60 restos les plus proches

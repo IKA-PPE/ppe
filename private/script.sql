@@ -59,6 +59,13 @@ CREATE TABLE restaurant (
 );
 
 
+-- Restos autour d'une zone (position arrondie à ~100 m), gardés 7 jours pour ne pas rappeler OpenStreetMap
+CREATE TABLE restos_zone (
+    cle VARCHAR(30) PRIMARY KEY,
+    restos MEDIUMTEXT NOT NULL,
+    date_maj DATETIME NOT NULL
+);
+
 CREATE TABLE session_vote (
     id_session INT AUTO_INCREMENT PRIMARY KEY,
     date_sortie DATETIME NOT NULL,
