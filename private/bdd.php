@@ -4,7 +4,7 @@
 // en local (MAMP), ce sont les valeurs par défaut qui sont utilisées.
 $host = getenv('DB_HOST') ?: 'localhost';
 $port = getenv('DB_PORT') ?: '3306';
-$db   = getenv('DB_DATABASE') ?: 'graille';
+$db   = getenv('DB_DATABASE') ?: 'foodfinder';
 $user = getenv('DB_USERNAME') ?: 'root';
 $pass = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : 'root';
 

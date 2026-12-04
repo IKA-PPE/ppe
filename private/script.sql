@@ -1,6 +1,6 @@
-DROP DATABASE IF EXISTS graille;
-CREATE DATABASE graille;
-USE graille;
+DROP DATABASE IF EXISTS foodfinder;
+CREATE DATABASE foodfinder;
+USE foodfinder;
 
 -- 1. Tables sans clé étrangère
 
