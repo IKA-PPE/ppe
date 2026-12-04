@@ -1,14 +1,13 @@
 <?php
-// Contrôleur de la page Explorer : prépare les données pour la vue
+// Contrôleur de la page Explorer
 
 include_once(__DIR__ . '/../model/ExplorerModel.php');
 include(__DIR__ . '/../private/bdd.php');
 
-if (session_status() == PHP_SESSION_NONE) {
+if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Vérifie que l'étudiant est connecté
 if (!isset($_SESSION['user_id'])) {
     header('Location: index.php?page=connexion');
     exit;
@@ -16,210 +15,114 @@ if (!isset($_SESSION['user_id'])) {
 
 class ExplorerController
 {
-    private $explorerModel;
+    private $model;
 
     public function __construct($bdd)
     {
-        $this->explorerModel = new ExplorerModel($bdd);
+        $this->model = new ExplorerModel($bdd);
     }
 
-    // Ajoute ou retire un restaurant dans la roulette (stockée en session)
+    // Ajoute ou retire un restaurant dans la roulette en session
     public function gererRoulette()
     {
-        if (!isset($_SESSION['roulette'])) {
-            $_SESSION['roulette'] = array();
+        if (!isset($_SESSION['roulette']) || !is_array($_SESSION['roulette'])) {
+            $_SESSION['roulette'] = [];
         }
-
         if (isset($_POST['id_resto'])) {
-            $idResto = $_POST['id_resto'];
-            $nouvelleRoulette = array();
-            $dejaPresent = false;
-
-            foreach ($_SESSION['roulette'] as $id) {
-                if ($id == $idResto) {
-                    $dejaPresent = true;
-                } else {
-                    $nouvelleRoulette[] = $id;
-                }
+            $id = $_POST['id_resto'];
+            if (in_array($id, $_SESSION['roulette'])) {
+                $_SESSION['roulette'] = array_values(array_diff($_SESSION['roulette'], [$id]));
+            } else {
+                $_SESSION['roulette'][] = $id;
             }
-
-            if (!$dejaPresent) {
-                $nouvelleRoulette[] = $idResto;
-            }
-
-            $_SESSION['roulette'] = $nouvelleRoulette;
         }
     }
 
-    // Retourne le point de départ : position GPS si demandée, sinon établissement de l'étudiant
+    // Point de départ : position GPS si demandée, sinon établissement de l'étudiant
     public function getDepart()
     {
         if (isset($_GET['lat']) && isset($_GET['lng'])) {
-            return array(
-                'nom'   => 'Ma position',
-                'ville' => '',
-                'lat'   => (float) $_GET['lat'],
-                'lng'   => (float) $_GET['lng'],
-            );
+            return ['nom' => 'Ma position', 'ville' => '', 'lat' => (float) $_GET['lat'], 'lng' => (float) $_GET['lng']];
         }
-
-        return $this->explorerModel->getEtablissement($_SESSION['user_id']);
+        return $this->model->campusDe($_SESSION['user_id']);
     }
 
-    // Récupère les restaurants autour du point de départ (avec mise en session pour éviter de rappeler l'API)
+    // Charge les restaurants autour du départ (avec mise en cache dans la session)
     public function getRestaurants($depart)
     {
-        // Arrondi à 3 décimales (~100 m) pour réutiliser le cache même si le GPS bouge légèrement
-        $cleSession = 'restos_v2_' . round($depart['lat'], 3) . '_' . round($depart['lng'], 3);
-
-        // Si c'est l'établissement et que l'Accueil a déjà chargé ses restos, on les réutilise directement
         if (isset($depart['id']) && !empty($_SESSION['pres_' . $depart['id']])) {
             return $_SESSION['pres_' . $depart['id']];
         }
 
-        if (empty($_SESSION[$cleSession])) {
-            $resultats = $this->explorerModel->getRestaurantsProches($depart['lat'], $depart['lng']);
-            // On ne met en session que si l'API OpenStreetMap a bien répondu
+        $cle = isset($depart['id']) ? 'pres_' . $depart['id'] : 'pos_' . round($depart['lat'], 3) . '_' . round($depart['lng'], 3);
+        if (empty($_SESSION[$cle])) {
+            $resultats = $this->model->autour($depart['lat'], $depart['lng']);
             if (count($resultats) > 10) {
-                $_SESSION[$cleSession] = $resultats;
+                $_SESSION[$cle] = $resultats;
             }
             return $resultats;
         }
-
-        return $_SESSION[$cleSession];
+        return $_SESSION[$cle];
     }
 
-    // Applique la recherche et les filtres, puis récupère aussi les restos de la roulette
-    public function filtrerRestaurants($tousLesRestos, $recherche, $filtresActifs)
+    // Filtre les restaurants et synchronise ceux de "Ma position" avec le cache de la Roulette
+    public function filtrer($tous, $recherche, $filtresActifs)
     {
-        $restaurants = array();
-        $restosRoulette = array();
+        $resultat = $this->model->filtrer($tous, $recherche, $filtresActifs, $_SESSION['roulette']);
 
-        foreach ($tousLesRestos as $resto) {
-            $resto = $this->explorerModel->ajouterInfos($resto);
-            $resto['dans_roulette'] = in_array($resto['id'], $_SESSION['roulette']);
-
-            if ($resto['dans_roulette']) {
-                $restosRoulette[] = $resto;
-            }
-
-            if ($resto['min'] <= 15 && $this->explorerModel->correspond($resto, $recherche, $filtresActifs)) {
-                $restaurants[] = $resto;
-            }
-        }
-
-        return array(
-            'restaurants'    => array_slice($restaurants, 0, 60),
-            'restosRoulette' => $restosRoulette,
-        );
-    }
-
-    // Ajoute les restos sélectionnés (y compris depuis "Ma position") dans le cache lu par la Roulette
-    public function synchroniserRoulette($restosRoulette)
-    {
-        if (empty($restosRoulette)) {
-            return;
-        }
-
-        $campus = $this->explorerModel->getEtablissement($_SESSION['user_id']);
-        if (!$campus) {
-            return;
-        }
-
-        $cleCampus = 'pres_' . $campus['id'];
-        if (empty($_SESSION[$cleCampus]) || !is_array($_SESSION[$cleCampus])) {
-            $_SESSION[$cleCampus] = $this->explorerModel->getRestaurantsProches($campus['lat'], $campus['lng']);
-        }
-
-        foreach ($restosRoulette as $resto) {
-            $dejaPresent = false;
-            foreach ($_SESSION[$cleCampus] as $existant) {
-                if ($existant['id'] == $resto['id']) {
-                    $dejaPresent = true;
-                    break;
+        if (!empty($resultat['roulette'])) {
+            $campus = $this->model->campusDe($_SESSION['user_id']);
+            if ($campus) {
+                $cleCampus = 'pres_' . $campus['id'];
+                if (empty($_SESSION[$cleCampus])) {
+                    $_SESSION[$cleCampus] = $this->model->autour($campus['lat'], $campus['lng']);
+                }
+                $idsExistants = array_column($_SESSION[$cleCampus], 'id');
+                foreach ($resultat['roulette'] as $resto) {
+                    if (!in_array($resto['id'], $idsExistants)) {
+                        $_SESSION[$cleCampus][] = $resto;
+                    }
                 }
             }
-            if (!$dejaPresent) {
-                $_SESSION[$cleCampus][] = $resto;
-            }
         }
+        return $resultat;
     }
 }
 
-// --- Exécution du contrôleur pour préparer les variables de la vue ---
+// Préparation des données pour la vue
+$controller = new ExplorerController($bdd);
+$controller->gererRoulette();
 
-$explorerController = new ExplorerController($bdd);
-$explorerController->gererRoulette();
+$filtresPrincipaux = ['halal' => 'Halal', 'prix' => '≤ 10 €', 'ouvert' => 'Ouvert', 'vege' => 'Végé'];
+$filtresPlus       = ['pres' => '≤ 5 min', 'burger' => 'Burger', 'poulet' => 'Poulet', 'pizza' => 'Pizza', 'sushi' => 'Sushi', 'tacos' => 'Tacos'];
 
-$filtresPrincipaux = array(
-    'halal'  => 'Halal',
-    'prix'   => '≤ 10 €',
-    'ouvert' => 'Ouvert',
-    'vege'   => 'Végé',
-);
-
-$filtresPlus = array(
-    'pres'   => '≤ 5 min',
-    'burger' => 'Burger',
-    'poulet' => 'Poulet',
-    'pizza'  => 'Pizza',
-    'sushi'  => 'Sushi',
-    'tacos'  => 'Tacos',
-);
-
-$tousLesFiltres = array_merge($filtresPrincipaux, $filtresPlus);
-
-$recherche = '';
-if (isset($_GET['q'])) {
-    $recherche = trim($_GET['q']);
-}
-
-$filtresActifs = array();
-foreach ($tousLesFiltres as $cle => $libelle) {
+$recherche = trim($_GET['q'] ?? '');
+$filtresActifs = [];
+foreach (array_merge($filtresPrincipaux, $filtresPlus) as $cle => $label) {
     $filtresActifs[$cle] = isset($_GET[$cle]);
 }
 
-$maPosition = (isset($_GET['lat']) && isset($_GET['lng']));
-$depart = $explorerController->getDepart();
+$maPosition     = isset($_GET['lat']) && isset($_GET['lng']);
+$depart         = $controller->getDepart();
+$restaurants    = [];
+$restosRoulette = [];
+$message        = '';
 
-$message = '';
-$restaurants = array();
-$restosRoulette = array();
-
-if ($depart == null) {
+if (!$depart) {
     $message = "Adresse de l'établissement introuvable. Utilise le bouton « Ma position ».";
 } else {
-    $tousLesRestos = $explorerController->getRestaurants($depart);
-    $resultat = $explorerController->filtrerRestaurants($tousLesRestos, $recherche, $filtresActifs);
-    $restaurants = $resultat['restaurants'];
-    $restosRoulette = $resultat['restosRoulette'];
-    $explorerController->synchroniserRoulette($restosRoulette);
+    $choix          = $controller->filtrer($controller->getRestaurants($depart), $recherche, $filtresActifs);
+    $restaurants    = $choix['liste'];
+    $restosRoulette = $choix['roulette'];
 }
 
 $nombre = count($restaurants);
-
-// Ouvre le bloc "Plus de filtres" si un filtre supplémentaire est coché
 $plusOuvert = false;
-foreach ($filtresPlus as $cle => $libelle) {
-    if ($filtresActifs[$cle]) {
-        $plusOuvert = true;
-    }
+foreach ($filtresPlus as $cle => $label) {
+    if ($filtresActifs[$cle]) { $plusOuvert = true; }
 }
 
-// Sécurise les chaînes affichées dans le HTML (protection XSS)
 if (!function_exists('texte')) {
-    function texte($valeur)
-    {
-        return htmlspecialchars((string) $valeur);
-    }
+    function texte($val) { return htmlspecialchars((string) $val); }
 }
-
-// Formate une distance en mètres ou en kilomètres (ex: 350 m ou 1,2 km)
-function distance($metres)
-{
-    if ($metres < 1000) {
-        return $metres . ' m';
-    }
-    return number_format($metres / 1000, 1, ',', '') . ' km';
-}
-?>
+function distance($m) { return $m < 1000 ? $m . ' m' : number_format($m / 1000, 1, ',', '') . ' km'; }
