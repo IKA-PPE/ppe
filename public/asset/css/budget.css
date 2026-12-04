@@ -349,3 +349,51 @@
         background: #121215;
     }
 }
+
+/* Les cartes de la grille ne s'élargissent pas au-delà de l'écran */
+.bud-milieu > * {
+    min-width: 0;
+}
+
+/* Téléphone : l'historique passe en liste (nom et montant, puis date et type) */
+@media (max-width: 639px) {
+    .bud-table {
+        min-width: 0;
+    }
+
+    .bud-table thead {
+        display: none;
+    }
+
+    .bud-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        column-gap: 10px;
+        row-gap: 4px;
+        padding: 12px 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .bud-table tbody tr:first-child {
+        border-top: 0;
+    }
+
+    .bud-table td {
+        padding: 0;
+        border: 0;
+    }
+
+    .bud-table td[colspan] {
+        grid-column: 1 / -1;
+        padding: 8px 0;
+    }
+
+    .bud-table td:nth-child(2) { grid-row: 1; grid-column: 1; min-width: 0; }
+    .bud-table td:nth-child(2) .font-semibold { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bud-table td:nth-child(1) { grid-row: 2; grid-column: 1; padding-left: 38px; font-size: 12.5px; }
+    .bud-table td:nth-child(3) { grid-row: 2; grid-column: 2; justify-self: end; }
+    .bud-table td:nth-child(4) { display: none; }
+    .bud-table td:nth-child(5) { grid-row: 1; grid-column: 2; }
+    .bud-table td:nth-child(6) { grid-row: 1 / span 2; grid-column: 3; width: auto; }
+}

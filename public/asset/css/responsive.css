@@ -1,0 +1,59 @@
+/* Téléphone et tablette (moins de 1024 px) : réglages communs à toutes les pages.
+   En CSS classique, car la compilation Tailwind n'est pas disponible. */
+
+@media (max-width: 1023px) {
+    /* Le menu passe en barre d'onglets fixée en bas de l'écran, comme une app :
+       les 5 pages restent visibles, au lieu d'un menu qui défile caché dans la barre du haut. */
+    .ff-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 60;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0;
+        overflow: visible;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        background: rgba(18, 18, 21, .94);
+        border-top: 1px solid rgba(255, 255, 255, .1);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+    }
+
+    .ff-nav a {
+        flex-direction: column;
+        justify-content: center;
+        gap: 3px;
+        padding: 6px 2px;
+        border-radius: 12px;
+        font-size: 11px;
+        text-align: center;
+    }
+
+    .ff-nav a > span {
+        display: block;
+        white-space: nowrap;
+    }
+
+    /* Place pour la barre d'onglets en bas de chaque page */
+    body > aside ~ main {
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+}
+
+@media (max-width: 1023px) {
+    /* Connexion / inscription : une seule colonne qui tient dans l'écran
+       (sans ça, la colonne prend la largeur du formulaire et déborde sur petit téléphone) */
+    .ff-auth {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 639px) {
+    /* Un peu moins de marge sur les côtés des petits écrans */
+    body > aside ~ main {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}

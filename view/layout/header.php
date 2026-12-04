@@ -2,13 +2,14 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>FoodFinder</title>
     <link rel="icon" type="image/svg+xml" href="public/asset/img/favicon.svg">
     <link rel="apple-touch-icon" href="public/asset/img/apple-touch-icon.png">
     <link rel="stylesheet" href="public/asset/css/output.css?v=3">
+    <link rel="stylesheet" href="public/asset/css/responsive.css?v=2">
     <?php if (!empty($pageCss)): ?>
-        <link rel="stylesheet" href="public/asset/css/<?= $pageCss ?>.css?v=2">
+        <link rel="stylesheet" href="public/asset/css/<?= $pageCss ?>.css?v=4">
     <?php endif; ?>
 </head>
 <body class="bg-fond text-texte font-sans min-h-screen <?= isset($_SESSION['user_id']) ? 'lg:flex' : '' ?>">
@@ -25,7 +26,7 @@
             <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
 
-        <nav class="flex lg:flex-col gap-1 overflow-x-auto">
+        <nav class="ff-nav flex lg:flex-col gap-1 overflow-x-auto">
             <a href="index.php?page=dashboard" class="flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors <?= $page === 'dashboard' ? 'bg-accent/15 text-accent-2' : 'text-texte-2 hover:bg-white/5 hover:text-texte' ?>">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                     <path d="M3.5 10.5 12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z"/>
@@ -115,7 +116,7 @@
             <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] shadow-lg shadow-accent/30 flex items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h3M4 12.9h3M20 19V7h-3M20 12.9h-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 8.6C8.6 6.2 10.1 5.2 12 5.2s3.4 1 3.4 3.4z" fill="#fff"/><path d="M8.5 9.3l.95.55.95-.55.95.55.95-.55.95.55.95-.55.95.55.95-.55" fill="none" stroke="#7ee06a" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.2" y="10.2" width="7.6" height="1.5" rx=".75" fill="#7a2410"/><rect x="8.6" y="12.1" width="6.8" height="1.6" rx=".8" fill="#fff"/></svg>
             </span>
-            <span class="text-xl font-bold tracking-tight">FoodFinder</span>
+            <span class="hidden sm:inline text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
         <div class="flex items-center gap-2">
             <a href="index.php?page=connexion" class="rounded-xl px-4 py-2 font-medium text-texte-2 hover:text-texte transition-colors">Connexion</a>

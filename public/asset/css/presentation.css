@@ -1,0 +1,222 @@
+/* Page de présentation (view/accueil/index.php) */
+
+.pres {
+    max-width: 1024px;
+    margin: 0 auto;
+}
+
+/* Haut de page */
+.pres-hero {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 48px;
+    align-items: center;
+    padding: 56px 0 72px;
+}
+
+.pres-titre {
+    font-size: 52px;
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+.pres-titre span { color: #ff6b3d; }
+
+.pres-intro {
+    margin-top: 20px;
+    max-width: 460px;
+    font-size: 18px;
+    line-height: 1.55;
+    color: rgba(235, 235, 245, .62);
+}
+
+.pres-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 32px;
+}
+
+.pres-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 22px;
+    border-radius: 14px;
+    font-weight: 600;
+    transition: background-color .15s ease, color .15s ease;
+}
+.pres-btn-plein { background: #ff6b3d; color: #fff; }
+.pres-btn-plein:hover { background: #ff8f5e; }
+.pres-btn-discret { background: #1c1c21; color: #f5f5f7; }
+.pres-btn-discret:hover { background: #2a2a31; }
+
+/* Aperçu de la carte */
+.pres-apercu {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    background: #18181d;
+    box-shadow: 0 30px 60px rgba(0, 0, 0, .5);
+}
+
+.pres-rues {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.pres-zone {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    width: 58%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 107, 61, .45);
+    background: rgba(255, 107, 61, .06);
+}
+
+.pres-campus {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #0a84ff;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 6px rgba(10, 132, 255, .25);
+}
+
+.pres-prix {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #f5f5f7;
+    color: #121215;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, .4);
+}
+.pres-prix-on { background: #ff6b3d; color: #fff; }
+
+.pres-fiche {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: rgba(28, 28, 33, .92);
+    border: 1px solid rgba(255, 255, 255, .08);
+    backdrop-filter: blur(8px);
+}
+.pres-fiche-nom { display: block; font-weight: 600; }
+.pres-fiche-detail { display: block; margin-top: 2px; font-size: 13px; color: rgba(235, 235, 245, .62); }
+
+/* Sections */
+.pres-section { padding: 40px 0; }
+
+.pres-h2 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 24px;
+}
+
+.pres-grille {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+}
+
+.pres-carte {
+    padding: 24px;
+    border-radius: 20px;
+    background: #121215;
+    border: 1px solid rgba(255, 255, 255, .08);
+}
+.pres-carte h3 { margin-top: 16px; font-size: 18px; font-weight: 600; }
+.pres-carte p { margin-top: 6px; line-height: 1.55; color: rgba(235, 235, 245, .62); }
+
+.pres-icone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 107, 61, .15);
+    color: #ff8f5e;
+}
+.pres-icone svg { width: 22px; height: 22px; }
+
+/* Étapes */
+.pres-etapes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 32px;
+    list-style: none;
+    padding: 0;
+}
+.pres-etapes h3 { margin-top: 14px; font-size: 17px; font-weight: 600; }
+.pres-etapes p { margin-top: 6px; line-height: 1.55; color: rgba(235, 235, 245, .62); }
+
+.pres-num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 107, 61, .5);
+    color: #ff8f5e;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+/* Rappel final */
+.pres-rappel {
+    margin: 48px 0 24px;
+    padding: 40px 32px;
+    border-radius: 24px;
+    background: #121215;
+    border: 1px solid rgba(255, 255, 255, .08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+}
+.pres-rappel h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+
+/* Pied de page */
+.pres-pied {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+    padding: 24px 0 8px;
+    border-top: 1px solid rgba(255, 255, 255, .08);
+    font-size: 13px;
+    color: rgba(235, 235, 245, .34);
+}
+.pres-pied a { text-decoration: underline; }
+.pres-pied a:hover { color: rgba(235, 235, 245, .62); }
+
+/* Téléphone et tablette */
+@media (max-width: 820px) {
+    .pres-hero { grid-template-columns: 1fr; gap: 36px; padding: 24px 0 40px; }
+    .pres-titre { font-size: 38px; }
+    .pres-intro { font-size: 16px; }
+    .pres-grille, .pres-etapes { grid-template-columns: 1fr; }
+    .pres-etapes { gap: 24px; }
+    .pres-rappel { padding: 28px 24px; }
+    .pres-rappel h2 { font-size: 24px; }
+}

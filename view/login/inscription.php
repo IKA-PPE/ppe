@@ -3,7 +3,7 @@ if (isset($_SESSION['user_id'])) { header('Location: index.php?page=dashboard');
 $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
 ?>
-<div class="min-h-screen grid lg:grid-cols-[1.15fr_1fr]">
+<div class="ff-auth min-h-screen grid lg:grid-cols-[1.15fr_1fr]">
 
     <!-- Panneau de marque -->
     <section class="relative hidden lg:flex flex-col overflow-hidden border-r border-white/10 px-14 py-10 bg-[#050506]">

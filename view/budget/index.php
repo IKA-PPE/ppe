@@ -1,5 +1,5 @@
 <?php include('controller/budgetController.php'); ?>
-<link rel="stylesheet" href="public/asset/css/budget.css?v=2">
+<link rel="stylesheet" href="public/asset/css/budget.css?v=3">
 
 <!-- Sur ordinateur, la page tient exactement dans la hauteur de l'écran -->
 <div class="bud-page">
