@@ -16,6 +16,7 @@ if ($page === 'deconnexion') {
 // Ils sont affichés par view/layout/header.php ($pageCss) et view/layout/footer.php ($pageJs)
 $assetsPages = [
     'roulette' => ['css' => 'roulette', 'js' => 'roulette'],
+    'groupes'  => ['css' => 'groupes', 'js' => 'groupes'],
 ];
 $pageCss = $assetsPages[$page]['css'] ?? null;
 $pageJs  = $assetsPages[$page]['js'] ?? null;

@@ -186,6 +186,7 @@ $vote = $accueil->voteEnCours((int) $utilisateur['id']);
 $typesResto = $accueil->listeTypes();
 
 function montantSaisi($champ)
+
 {
     if (!isset($_POST[$champ])) {
         return 0;
@@ -210,7 +211,8 @@ function prix($valeur)
 }
 
 if (!function_exists('texte')) {
-    function texte($valeur)
+
+function texte($valeur)
     {
         return htmlspecialchars((string) $valeur);
     }
