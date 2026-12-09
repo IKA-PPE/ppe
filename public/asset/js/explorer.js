@@ -1,18 +1,18 @@
-// Script de la page Explorer : géolocalisation, carte et fiche restaurant
+// Script Explorer : géolocalisation, carte MapLibre et fiche restaurant
 
 var carte = null;
 var depart = null;
 var restaurants = [];
 var restoParId = {};
 var bulles = {};
-var maxBulles = 8; // On affiche 8 bulles au départ pour garder la carte lisible
+var maxBulles = 8;
 
-// 1. Bouton "Ma position" : récupère les coordonnées GPS du navigateur
+// Bouton "Ma position" : récupère la position Wi-Fi/GPS rapidement
 var btnPosition = document.getElementById('position');
 if (btnPosition) {
     btnPosition.onclick = function () {
         if (!navigator.geolocation) {
-            alert("La géolocalisation n'est pas supportée par ce navigateur.");
+            alert("Géolocalisation non supportée.");
             return;
         }
         btnPosition.textContent = 'Localisation...';
@@ -22,26 +22,20 @@ if (btnPosition) {
             },
             function () {
                 btnPosition.textContent = 'Ma position';
-                alert("Impossible de récupérer ta position. Vérifie les autorisations du navigateur.");
+                alert("Position introuvable. Autorise la localisation dans le navigateur.");
             },
-            { enableHighAccuracy: true, timeout: 10000 }
+            { enableHighAccuracy: false, maximumAge: 300000, timeout: 5000 }
         );
     };
 }
 
-// 2. Initialisation de la carte si on a un point de départ
+// Initialisation de la carte
 var blocDonnees = document.getElementById('donnees-explorer');
 if (blocDonnees) {
-    initialiserCarte(JSON.parse(blocDonnees.textContent));
-}
-
-function initialiserCarte(donnees) {
+    var donnees = JSON.parse(blocDonnees.textContent);
     depart = donnees.depart;
     restaurants = donnees.restaurants;
-
-    for (var i = 0; i < restaurants.length; i++) {
-        restoParId[restaurants[i].id] = restaurants[i];
-    }
+    restaurants.forEach(function (r) { restoParId[r.id] = r; });
 
     carte = new maplibregl.Map({
         container: 'carte',
@@ -49,46 +43,31 @@ function initialiserCarte(donnees) {
         center: [depart.lng, depart.lat],
         zoom: 15
     });
-
     carte.dragRotate.disable();
 
-    // Boutons + / - / recentrer sur la carte
     document.getElementById('zoom-plus').onclick = function () { carte.zoomIn(); };
     document.getElementById('zoom-moins').onclick = function () { carte.zoomOut(); };
     document.getElementById('ici').onclick = cadrerCarte;
+    document.getElementById('fermer').onclick = function () { document.getElementById('fiche').style.display = 'none'; };
 
     carte.on('load', function () {
         carte.resize();
 
-        // Marqueur bleu pour l'établissement ou la position de l'étudiant
         var elDepart = document.createElement('div');
         elDepart.className = 'nous';
         elDepart.innerHTML = '<div class="point"></div><div class="campus"></div>';
         elDepart.querySelector('.campus').textContent = depart.nom;
         new maplibregl.Marker({ element: elDepart }).setLngLat([depart.lng, depart.lat]).addTo(carte);
 
-        // Bulles de prix pour les restaurants les plus proches
-        for (var i = 0; i < restaurants.length && i < maxBulles; i++) {
-            creerBulle(restaurants[i]);
-        }
-
-        // Cadrage sur le point de départ et les restaurants proches
+        restaurants.slice(0, maxBulles).forEach(creerBulle);
         cadrerCarte();
-
         if (restaurants.length > 0) {
             ouvrirFiche(restaurants[0], false);
         }
     });
 
-    window.addEventListener('resize', function () {
-        carte.resize();
-    });
+    window.addEventListener('resize', function () { carte.resize(); });
 
-    document.getElementById('fermer').onclick = function () {
-        document.getElementById('fiche').style.display = 'none';
-    };
-
-    // Clic sur un restaurant dans la colonne de gauche
     document.querySelector('.liste').onclick = function (e) {
         var lien = e.target.closest('.ouvrir');
         if (lien) {
@@ -98,56 +77,26 @@ function initialiserCarte(donnees) {
     };
 }
 
-// Centre la carte pour voir le point de départ et les restaurants autour
 function cadrerCarte() {
     var zone = new maplibregl.LngLatBounds([depart.lng, depart.lat], [depart.lng, depart.lat]);
-    for (var i = 0; i < restaurants.length && i < maxBulles; i++) {
-        zone.extend([restaurants[i].lng, restaurants[i].lat]);
-    }
-    carte.fitBounds(zone, {
-        padding: { top: 170, bottom: 90, left: 70, right: 70 },
-        maxZoom: 15.8
-    });
+    restaurants.slice(0, maxBulles).forEach(function (r) { zone.extend([r.lng, r.lat]); });
+    carte.fitBounds(zone, { padding: { top: 170, bottom: 90, left: 70, right: 70 }, maxZoom: 15.8 });
 }
 
-// Ajoute une bulle de prix sur la carte pour un restaurant
 function creerBulle(resto) {
-    var bouton = document.createElement('button');
-    bouton.type = 'button';
-    bouton.className = 'bulle';
-    bouton.textContent = resto.euro;
-    bouton.onclick = function () {
-        ouvrirFiche(resto, true);
-    };
-
-    bulles[resto.id] = new maplibregl.Marker({ element: bouton, anchor: 'bottom' })
-        .setLngLat([resto.lng, resto.lat])
-        .addTo(carte);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bulle';
+    btn.textContent = resto.euro;
+    btn.onclick = function () { ouvrirFiche(resto, true); };
+    bulles[resto.id] = new maplibregl.Marker({ element: btn, anchor: 'bottom' }).setLngLat([resto.lng, resto.lat]).addTo(carte);
 }
 
-// Formate les mètres en "350 m" ou "1,2 km"
-function formaterDistance(metres) {
-    if (metres < 1000) {
-        return metres + ' m';
-    }
-    return (metres / 1000).toFixed(1).replace('.', ',') + ' km';
-}
+function ouvrirFiche(resto, deplacer) {
+    if (!resto) { return; }
+    if (!bulles[resto.id]) { creerBulle(resto); }
 
-// Affiche la fiche d'un restaurant et met sa bulle en surbrillance
-function ouvrirFiche(resto, deplacerCarte) {
-    if (!resto) {
-        return;
-    }
-
-    if (!bulles[resto.id]) {
-        creerBulle(resto);
-    }
-
-    // On retire l'état actif des autres bulles et lignes
-    document.querySelectorAll('.bulle.on, .item.on').forEach(function (el) {
-        el.classList.remove('on');
-    });
-
+    document.querySelectorAll('.bulle.on, .item.on').forEach(function (el) { el.classList.remove('on'); });
     var bulle = bulles[resto.id].getElement();
     bulle.classList.add('on');
     bulle.parentElement.style.zIndex = '8';
@@ -155,41 +104,24 @@ function ouvrirFiche(resto, deplacerCarte) {
     var ligne = document.getElementById('row-' + resto.id);
     if (ligne) {
         ligne.classList.add('on');
-        if (deplacerCarte) {
-            ligne.scrollIntoView({ block: 'nearest' });
-        }
+        if (deplacer) { ligne.scrollIntoView({ block: 'nearest' }); }
     }
 
-    // Si l'utilisateur a cliqué sur le resto, on cadre entre le départ et ce resto
-    if (deplacerCarte) {
+    if (deplacer) {
         var zone = new maplibregl.LngLatBounds([depart.lng, depart.lat], [depart.lng, depart.lat]);
         zone.extend([resto.lng, resto.lat]);
-        carte.fitBounds(zone, {
-            padding: { top: 170, bottom: 90, left: 90, right: 90 },
-            maxZoom: 16.2
-        });
+        carte.fitBounds(zone, { padding: { top: 170, bottom: 90, left: 90, right: 90 }, maxZoom: 16.2 });
     }
 
-    // Remplissage des textes de la fiche
+    var dist = resto.metres < 1000 ? resto.metres + ' m' : (resto.metres / 1000).toFixed(1).replace('.', ',') + ' km';
     var sigle = document.getElementById('fiche-sigle');
     sigle.textContent = resto.sigle;
     sigle.className = 'av c' + resto.couleur;
 
-    var infosMarche = resto.min + ' min à pied · ' + formaterDistance(resto.metres);
-    if (resto.horaire_connu && resto.ouvert) {
-        infosMarche += ' · Ouvert';
-    }
-
     document.getElementById('fiche-nom').textContent = resto.nom;
-    document.getElementById('fiche-min').textContent = infosMarche;
-    document.getElementById('fiche-detail').textContent = resto.rue ? (resto.euro + ' · ' + resto.rue) : resto.euro;
-
-    // Liens Google Maps (fiche et itinéraire à pied depuis le point de départ)
-    var rechercheMaps = encodeURIComponent(resto.nom + ' ' + resto.rue);
-    document.getElementById('fiche-voir').href = 'https://www.google.com/maps/search/?api=1&query=' + rechercheMaps;
-    document.getElementById('fiche-aller').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking'
-        + '&origin=' + depart.lat + ',' + depart.lng
-        + '&destination=' + resto.lat + ',' + resto.lng;
-
+    document.getElementById('fiche-min').textContent = resto.min + ' min à pied · ' + dist + (resto.connu && resto.ouvert ? ' · Ouvert' : '');
+    document.getElementById('fiche-detail').textContent = resto.rue ? resto.euro + ' · ' + resto.rue : resto.euro;
+    document.getElementById('fiche-voir').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(resto.nom + ' ' + resto.rue);
+    document.getElementById('fiche-aller').href = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=' + depart.lat + ',' + depart.lng + '&destination=' + resto.lat + ',' + resto.lng;
     document.getElementById('fiche').style.display = 'block';
 }

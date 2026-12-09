@@ -1,57 +1,138 @@
 <?php
-// Modèle de la page Explorer : accès à la base de données et aux APIs (restaurants + distances)
+// Modèle Explorer : récupère le campus, les restaurants proches et leurs distances
 
 class ExplorerModel
 {
     private $bdd;
 
-    // Garde la connexion à la base de données pour les requêtes du modèle.
     public function __construct($bdd)
     {
         $this->bdd = $bdd;
     }
 
-    // Récupère l'établissement de l'utilisateur connecté dans la base de données
-    public function getEtablissement($idUtilisateur)
+    // Récupère l'établissement de l'étudiant connecté
+    public function campusDe($idUtilisateur)
     {
-        $req = $this->bdd->prepare("SELECT e.id_etablissement AS id, e.nom, e.adresse, e.ville, e.latitude AS lat, e.longitude AS lng
+        $req = $this->bdd->prepare("SELECT e.id_etablissement AS id, e.nom, e.ville, e.latitude AS lat, e.longitude AS lng
                                     FROM utilisateur u
                                     JOIN etablissement e ON e.id_etablissement = u.id_etablissement
                                     WHERE u.id_utilisateur = :id");
         $req->bindParam(':id', $idUtilisateur);
         $req->execute();
-        $etablissement = $req->fetch();
+        $campus = $req->fetch();
 
-        if (!$etablissement || $etablissement['lat'] === null || $etablissement['lng'] === null) {
+        if (!$campus || $campus['lat'] === null || $campus['lng'] === null) {
             return null;
         }
 
-        $etablissement['id'] = (int) $etablissement['id'];
-        $etablissement['lat'] = (float) $etablissement['lat'];
-        $etablissement['lng'] = (float) $etablissement['lng'];
-
-        return $etablissement;
+        $campus['id']  = (int) $campus['id'];
+        $campus['lat'] = (float) $campus['lat'];
+        $campus['lng'] = (float) $campus['lng'];
+        return $campus;
     }
 
-    // Récupère tous les restaurants dans un rayon de 1500 m autour d'une position
-    public function getRestaurantsProches($lat, $lng)
+    // Les restos d'une zone sont gardés en base 7 jours : OpenStreetMap n'est appelé qu'une fois par campus.
+    const DUREE_CACHE = 604800;
+
+    // Zone que le navigateur doit charger lui-même quand le serveur n'a pas pu joindre OpenStreetMap
+    // (lue par view/layout/footer.php, qui ajoute alors public/asset/js/restos.js).
+    public static $aCharger = null;
+
+    // Une zone = position arrondie à ~100 m : le campus et « Ma position » partagent le même cache.
+    public static function cleZone($lat, $lng)
     {
-        // Requête envoyée à OpenStreetMap (Overpass) pour trouver les restaurants et fast-foods
-        $zone = 'around:1500,' . $lat . ',' . $lng;
-        $requete = '[out:json][timeout:25];('
-            . 'node["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');'
-            . 'way["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');'
-            . ');out center tags;';
+        return sprintf('%.3f_%.3f', $lat, $lng);
+    }
 
-        $elements = $this->appelerOverpass($requete);
+    // Récupère les restaurants dans un rayon de 1200 m (~15 min à pied)
+    public function autour($lat, $lng)
+    {
+        $cle = self::cleZone($lat, $lng);
+        $cache = $this->lireCache($cle);
+        if ($cache && strtotime($cache['date_maj']) > time() - self::DUREE_CACHE) {
+            return $cache['restos'];
+        }
 
-        $restaurants = array();
-        $dejaVus = array();
+        // Si le serveur n'a pas pu joindre OpenStreetMap il y a moins de 15 min, on ne refait pas
+        // attendre l'étudiant (jusqu'à 10 s) : on passe directement par son navigateur.
+        $elements = null;
+        $serveurBloque = isset($_SESSION['overpass_ko']) && time() - $_SESSION['overpass_ko'] < 900;
+        if (!$serveurBloque) {
+            $elements = $this->appelerOverpass($this->requeteOverpass($lat, $lng));
+            if ($elements === null) {
+                $_SESSION['overpass_ko'] = time();
+            }
+        }
+        if ($elements !== null) {
+            $restaurants = $this->restosDepuis($elements, $lat, $lng, true);
+            $this->ecrireCache($cle, $restaurants);
+            return $restaurants;
+        }
 
-        // 1. On ajoute quelques fast-foods connus des étudiants absents d'OpenStreetMap s'ils sont proches
-        foreach ($this->getFastFoodsEtudiants() as $resto) {
+        // OpenStreetMap ne répond pas au serveur : une liste un peu ancienne vaut mieux que rien
+        if ($cache) {
+            return $cache['restos'];
+        }
+
+        // Rien en base : le navigateur de l'étudiant va interroger OpenStreetMap à la place du serveur
+        self::$aCharger = ['cle' => $cle, 'requete' => $this->requeteOverpass($lat, $lng)];
+        $_SESSION['restos_attendus'][$cle] = [$lat, $lng];
+        return $this->restosDepuis([], $lat, $lng, false);
+    }
+
+    // Enregistre les restos trouvés par le navigateur (voir controller/restosController.php).
+    // Les données viennent du client : on ne garde que les champs utiles, et seulement près de la zone.
+    public function enregistrerDepuisNavigateur($lat, $lng, $elements)
+    {
+        $tagsUtiles = ['name', 'amenity', 'cuisine', 'opening_hours', 'addr:housenumber', 'addr:street', 'diet:halal', 'diet:vegan'];
+        $propres = [];
+
+        foreach (array_slice($elements, 0, 4000) as $el) {
+            if (!is_array($el) || !isset($el['id'], $el['lat'], $el['lon']) || !is_numeric($el['id']) || !is_numeric($el['lat']) || !is_numeric($el['lon'])) {
+                continue;
+            }
+            if ($this->estimerMetres((float) $el['lat'], (float) $el['lon'], $lat, $lng) > 2500) {
+                continue;
+            }
+            $tags = [];
+            foreach ($tagsUtiles as $tag) {
+                if (isset($el['tags'][$tag]) && is_string($el['tags'][$tag])) {
+                    $tags[$tag] = mb_substr($el['tags'][$tag], 0, 200);
+                }
+            }
+            if (!in_array($tags['amenity'] ?? '', ['restaurant', 'fast_food'])) {
+                continue;
+            }
+            $propres[] = [
+                'type' => ($el['type'] ?? '') === 'way' ? 'way' : 'node',
+                'id'   => (int) $el['id'],
+                'lat'  => (float) $el['lat'],
+                'lon'  => (float) $el['lon'],
+                'tags' => $tags,
+            ];
+        }
+
+        $restaurants = $this->restosDepuis($propres, $lat, $lng, true);
+        $this->ecrireCache(self::cleZone($lat, $lng), $restaurants);
+        return count($restaurants);
+    }
+
+    private function requeteOverpass($lat, $lng)
+    {
+        $zone = 'around:1200,' . $lat . ',' . $lng;
+        return '[out:json][timeout:25];(node["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . ');way["amenity"~"^(restaurant|fast_food)$"]["name"](' . $zone . '););out center tags;';
+    }
+
+    // Transforme la réponse d'OpenStreetMap en liste de restos triés par distance
+    private function restosDepuis($elements, $lat, $lng, $calculerDistances)
+    {
+        $restaurants = [];
+        $dejaVus = [];
+
+        // Fast-foods populaires absents d'OpenStreetMap
+        foreach ($this->fastFoodsEtudiants() as $resto) {
             $metres = $this->estimerMetres($resto['lat'], $resto['lng'], $lat, $lng);
-            if ($metres <= 1500) {
+            if ($metres <= 1200) {
                 $resto['metres'] = $metres;
                 $resto['min'] = max(1, (int) round($metres / 80));
                 $dejaVus[$this->simplifier($resto['nom'])] = true;
@@ -59,187 +140,168 @@ class ExplorerModel
             }
         }
 
-        // 2. On ajoute tous les restaurants renvoyés par OpenStreetMap
-        foreach ($elements as $element) {
-            $tags = isset($element['tags']) ? $element['tags'] : array();
+        // Restaurants renvoyés par OpenStreetMap
+        foreach ($elements as $el) {
+            $tags = $el['tags'] ?? [];
+            $rLat = $el['lat'] ?? ($el['center']['lat'] ?? null);
+            $rLng = $el['lon'] ?? ($el['center']['lon'] ?? null);
+            $nom  = trim($tags['name'] ?? '');
 
-            if (isset($element['lat'])) {
-                $restoLat = (float) $element['lat'];
-                $restoLng = (float) $element['lon'];
-            } elseif (isset($element['center']['lat'])) {
-                $restoLat = (float) $element['center']['lat'];
-                $restoLng = (float) $element['center']['lon'];
-            } else {
+            if ($nom === '' || $rLat === null) {
                 continue;
             }
 
-            $nom = isset($tags['name']) ? trim($tags['name']) : '';
             $nomSimple = $this->simplifier($nom);
-            $cleUnique = $nomSimple . round($restoLat, 4);
-
-            // On ignore les restaurants sans nom ou déjà présents dans la liste
-            if ($nom == '' || isset($dejaVus[$cleUnique]) || isset($dejaVus[$nomSimple])) {
+            $cle = $nomSimple . round($rLat, 4);
+            if (isset($dejaVus[$cle]) || isset($dejaVus[$nomSimple])) {
                 continue;
             }
-            $dejaVus[$cleUnique] = true;
+            $dejaVus[$cle] = true;
 
-            $numero = isset($tags['addr:housenumber']) ? $tags['addr:housenumber'] : '';
-            $voie = isset($tags['addr:street']) ? $tags['addr:street'] : '';
-            $metres = $this->estimerMetres($restoLat, $restoLng, $lat, $lng);
-
-            $restaurants[] = array(
-                'id'         => substr($element['type'], 0, 1) . $element['id'],
+            $metres = $this->estimerMetres((float) $rLat, (float) $rLng, $lat, $lng);
+            $restaurants[] = [
+                'id'         => substr($el['type'], 0, 1) . $el['id'],
                 'nom'        => $nom,
-                'rue'        => trim($numero . ' ' . $voie),
-                'lat'        => $restoLat,
-                'lng'        => $restoLng,
+                'rue'        => trim(($tags['addr:housenumber'] ?? '') . ' ' . ($tags['addr:street'] ?? '')),
+                'lat'        => (float) $rLat,
+                'lng'        => (float) $rLng,
                 'metres'     => $metres,
                 'min'        => max(1, (int) round($metres / 80)),
-                'amenity'    => isset($tags['amenity']) ? $tags['amenity'] : 'restaurant',
-                'cuisine'    => isset($tags['cuisine']) ? $tags['cuisine'] : '',
-                'horaire'    => isset($tags['opening_hours']) ? $tags['opening_hours'] : '',
-                'diet_halal' => isset($tags['diet:halal']) ? $tags['diet:halal'] : '',
-                'diet_vegan' => isset($tags['diet:vegan']) ? $tags['diet:vegan'] : '',
-            );
+                'amenity'    => $tags['amenity'] ?? 'restaurant',
+                'cuisine'    => $tags['cuisine'] ?? '',
+                'horaire'    => $tags['opening_hours'] ?? '',
+                'diet_halal' => $tags['diet:halal'] ?? '',
+                'diet_vegan' => $tags['diet:vegan'] ?? '',
+            ];
         }
 
-        // Tri du plus proche au plus loin
-        usort($restaurants, function ($a, $b) {
-            return $a['metres'] - $b['metres'];
-        });
-
-        // Calcul de la vraie distance à pied par les rues
-        return $this->calculerVraiesDistances($restaurants, $lat, $lng);
+        usort($restaurants, function ($a, $b) { return $a['metres'] - $b['metres']; });
+        return $calculerDistances ? $this->vraiesDistances($restaurants, $lat, $lng) : $restaurants;
     }
 
-    // Interroge OpenStreetMap (avec un serveur de secours si le premier est surchargé)
+    // Interroge OpenStreetMap avec un serveur de secours.
+    // Renvoie la liste (éventuellement vide) ou null si aucun serveur n'a répondu correctement.
     private function appelerOverpass($requete)
     {
-        $serveurs = array(
-            'https://overpass-api.de/api/interpreter',
-            'https://overpass.openstreetmap.fr/api/interpreter',
-        );
-
+        $serveurs = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter'];
         foreach ($serveurs as $url) {
-            $curl = curl_init($url);
-            curl_setopt($curl, CURLOPT_POST, true);
-            curl_setopt($curl, CURLOPT_POSTFIELDS, 'data=' . urlencode($requete));
-            curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($curl, CURLOPT_TIMEOUT, 20);
-            curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
-            $reponse = curl_exec($curl);
-            curl_close($curl);
-
-            $json = json_decode($reponse, true);
-            if (isset($json['elements']) && count($json['elements']) > 0) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => 'data=' . urlencode($requete),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_TIMEOUT        => 10,
+                CURLOPT_USERAGENT      => 'FoodFinderPPE/1.0',
+            ]);
+            $json = json_decode((string) curl_exec($ch), true);
+            curl_close($ch);
+            // « remark » = Overpass a coupé la requête (surcharge) : la réponse n'est pas complète
+            if (isset($json['elements']) && is_array($json['elements']) && empty($json['remark'])) {
                 return $json['elements'];
             }
         }
-
-        return array();
+        return null;
     }
 
-    // Calcule la vraie distance à pied (en suivant les rues) pour les 90 restaurants les plus proches
-    public function calculerVraiesDistances($restaurants, $latDepart, $lngDepart)
+    // Cache des restos par zone. La table est aussi dans script.sql ; on la crée ici
+    // pour les bases déjà en place (hébergement) qui ne l'ont pas encore.
+    private function preparerCache()
+    {
+        $this->bdd->exec("CREATE TABLE IF NOT EXISTS restos_zone (
+                              cle VARCHAR(30) PRIMARY KEY,
+                              restos MEDIUMTEXT NOT NULL,
+                              date_maj DATETIME NOT NULL
+                          )");
+    }
+
+    private function lireCache($cle)
+    {
+        $this->preparerCache();
+        $req = $this->bdd->prepare("SELECT restos, date_maj FROM restos_zone WHERE cle = ?");
+        $req->execute([$cle]);
+        $ligne = $req->fetch();
+        if (!$ligne) {
+            return null;
+        }
+        $restos = json_decode($ligne['restos'], true);
+        return is_array($restos) ? ['restos' => $restos, 'date_maj' => $ligne['date_maj']] : null;
+    }
+
+    private function ecrireCache($cle, $restaurants)
+    {
+        $this->preparerCache();
+        $req = $this->bdd->prepare("INSERT INTO restos_zone (cle, restos, date_maj) VALUES (?, ?, NOW())
+                                    ON DUPLICATE KEY UPDATE restos = VALUES(restos), date_maj = NOW()");
+        $req->execute([$cle, json_encode($restaurants, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    // Calcule la vraie distance à pied par les rues pour les 60 restos les plus proches
+    private function vraiesDistances($restaurants, $latDepart, $lngDepart)
     {
         if (empty($restaurants)) {
             return $restaurants;
         }
 
-        $nb = min(count($restaurants), 90);
-        $coordonnees = $lngDepart . ',' . $latDepart;
-
+        $nb = min(count($restaurants), 60);
+        $coords = $lngDepart . ',' . $latDepart;
         for ($i = 0; $i < $nb; $i++) {
-            $coordonnees = $coordonnees . ';' . $restaurants[$i]['lng'] . ',' . $restaurants[$i]['lat'];
+            $coords .= ';' . $restaurants[$i]['lng'] . ',' . $restaurants[$i]['lat'];
         }
 
-        $url = 'https://routing.openstreetmap.de/routed-foot/table/v1/driving/' . $coordonnees . '?sources=0&annotations=distance';
+        $ch = curl_init('https://routing.openstreetmap.de/routed-foot/table/v1/driving/' . $coords . '?sources=0&annotations=distance');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_USERAGENT => 'FoodFinderPPE/1.0']);
+        $json = json_decode((string) curl_exec($ch), true);
+        curl_close($ch);
 
-        $curl = curl_init($url);
-        curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($curl, CURLOPT_TIMEOUT, 10);
-        curl_setopt($curl, CURLOPT_USERAGENT, 'GraillePPE/1.0');
-        $reponse = curl_exec($curl);
-        curl_close($curl);
-
-        $json = json_decode($reponse, true);
         if (!isset($json['distances'][0])) {
             return $restaurants;
         }
 
-        // On met à jour la distance en mètres et le temps de marche (environ 80 m / min)
         for ($i = 0; $i < $nb; $i++) {
-            $metres = $json['distances'][0][$i + 1];
-            if ($metres !== null) {
-                $restaurants[$i]['metres'] = (int) round($metres);
-                $restaurants[$i]['min'] = max(1, (int) round($metres / 80));
+            if ($json['distances'][0][$i + 1] !== null) {
+                $metres = (int) round($json['distances'][0][$i + 1]);
+                $restaurants[$i]['metres'] = $metres;
+                $restaurants[$i]['min']    = max(1, (int) round($metres / 80));
             }
         }
 
-        usort($restaurants, function ($a, $b) {
-            return $a['metres'] - $b['metres'];
-        });
-
+        usort($restaurants, function ($a, $b) { return $a['metres'] - $b['metres']; });
         return $restaurants;
     }
 
-    // Ajoute les informations nécessaires pour l'affichage et les filtres
-    public function ajouterInfos($resto)
+    // Complète les infos d'un restaurant (filtres, prix, badge, couleur)
+    public function infos($resto)
     {
+        if (!isset($resto['metres'])) {
+            $resto['metres'] = $resto['min'] * 80;
+        }
+
         $texte = $this->simplifier($resto['nom'] . ' ' . $resto['cuisine']);
-        $nomSimple = $this->simplifier($resto['nom']);
+        $nom   = $this->simplifier($resto['nom']);
 
-        // Régime halal
-        $resto['halal'] = false;
-        if ($resto['diet_halal'] == 'yes' || $resto['diet_halal'] == 'only') {
-            $resto['halal'] = true;
-        } elseif ($this->contientMot($texte, array('halal', 'kebab', 'taco', 'couscous', 'liban', 'turc', 'indien', 'indian', 'maroc', 'crousty', 'pepechicken', 'nach'))) {
-            $resto['halal'] = true;
-        }
-
-        // Régime végétarien
-        $resto['vege'] = false;
-        if ($resto['diet_vegan'] == 'yes' || $resto['diet_vegan'] == 'only') {
-            $resto['vege'] = true;
-        } elseif ($this->contientMot($texte, array('salade', 'salad', 'vegan', 'veget'))) {
-            $resto['vege'] = true;
-        }
-
-        // Estimation du budget : 8 € pour un fast-food, 14 € pour un restaurant classique
-        $resto['prix'] = false;
-        if ($resto['amenity'] == 'fast_food' || $this->contientMot($nomSimple, array('kebab', 'taco', 'snack', 'sandwich', 'crepe', 'burger', 'chicken', 'crousty', 'nach'))) {
-            $resto['prix'] = true;
-        }
-
-        if ($resto['prix']) {
-            $resto['euro'] = '8 €';
-        } else {
-            $resto['euro'] = '14 €';
-        }
-
+        $resto['halal']  = in_array($resto['diet_halal'], ['yes', 'only']) || $this->contient($texte, ['halal', 'kebab', 'taco', 'couscous', 'liban', 'turc', 'indien', 'indian', 'maroc', 'crousty', 'pepechicken', 'nach']);
+        $resto['vege']   = in_array($resto['diet_vegan'], ['yes', 'only']) || $this->contient($texte, ['salade', 'salad', 'vegan', 'veget']);
+        $resto['prix']   = ($resto['amenity'] === 'fast_food') || $this->contient($nom, ['kebab', 'taco', 'snack', 'sandwich', 'crepe', 'burger', 'chicken', 'crousty', 'nach']);
+        $resto['petit']  = $resto['prix'];
+        $resto['euro']   = $resto['prix'] ? '8 €' : '14 €';
         $resto['ouvert'] = $this->estOuvert($resto['horaire']);
-        $resto['horaire_connu'] = (trim($resto['horaire']) != '');
-        $resto['pres'] = ($resto['min'] <= 5);
+        $resto['connu']  = trim($resto['horaire']) !== '';
+        $resto['pres']   = $resto['min'] <= 5;
 
-        // Filtres par type de plat
-        $resto['burger'] = $this->contientMot($texte, array('burger'));
-        $resto['poulet'] = $this->contientMot($texte, array('chicken', 'poulet', 'kfc', 'crousty', 'nach'));
-        $resto['pizza']  = $this->contientMot($texte, array('pizza'));
-        $resto['sushi']  = $this->contientMot($texte, array('sushi', 'japon'));
-        $resto['tacos']  = $this->contientMot($texte, array('taco'));
+        $resto['burger'] = $this->contient($texte, ['burger']);
+        $resto['poulet'] = $this->contient($texte, ['chicken', 'poulet', 'kfc', 'crousty', 'nach']);
+        $resto['pizza']  = $this->contient($texte, ['pizza']);
+        $resto['sushi']  = $this->contient($texte, ['sushi', 'japon']);
+        $resto['tacos']  = $this->contient($texte, ['taco']);
 
-        // 3 premières lettres du nom et couleur de la pastille
-        $resto['sigle'] = mb_strtoupper(mb_substr(trim($resto['nom']), 0, 3));
+        $couleurs = ['#ff6b3d', '#e11d48', '#e7c4a0', '#f97316', '#fb7185'];
+        $resto['sigle']   = mb_strtoupper(mb_substr(trim($resto['nom']), 0, 3));
         $resto['couleur'] = strlen($resto['nom']) % 5;
+        $resto['fond']    = $couleurs[$resto['couleur']];
+        $resto['encre']   = ($resto['fond'] === '#e7c4a0') ? '#3f2a1d' : '#fff';
 
-        // Couleurs et champs utilisés aussi par les autres pages (accueil, roulette, budget)
-        $couleurs = array('#ff6b3d', '#e11d48', '#e7c4a0', '#f97316', '#fb7185');
-        $resto['fond'] = $couleurs[$resto['couleur']];
-        $resto['encre'] = ($resto['fond'] == '#e7c4a0') ? '#3f2a1d' : '#fff';
-        $resto['petit'] = $resto['prix'];
-        $resto['connu'] = $resto['horaire_connu'];
-
-        $badges = array();
+        $badges = [];
         if ($resto['halal']) { $badges[] = 'Halal'; }
         if ($resto['prix'])  { $badges[] = '≤ 10 €'; }
         if ($resto['vege'])  { $badges[] = 'Végé'; }
@@ -248,121 +310,61 @@ class ExplorerModel
         return $resto;
     }
 
-    // Méthodes de compatibilité utilisées par les pages Accueil, Budget, Compte et Roulette
-    public function campusDe($idUtilisateur)
-    {
-        return $this->getEtablissement($idUtilisateur);
-    }
-
-    public function autour($lat, $lng)
-    {
-        return $this->getRestaurantsProches($lat, $lng);
-    }
-
-    public function infos($resto)
-    {
-        return $this->ajouterInfos($resto);
-    }
-
+    // Filtre la liste complète selon la recherche et les filtres cochés
     public function filtrer($tous, $recherche, $filtres, $idsRoulette)
     {
-        $lieux = array();
-        $roulette = array();
+        $lieux = [];
+        $roulette = [];
+        $mot = $this->simplifier($recherche);
 
         foreach ($tous as $resto) {
-            $resto = $this->ajouterInfos($resto);
+            $resto = $this->infos($resto);
             $resto['dans'] = in_array($resto['id'], $idsRoulette);
             if ($resto['dans']) {
                 $roulette[] = $resto;
             }
-            if ($resto['min'] <= 15 && $this->correspond($resto, $recherche, $filtres)) {
+            if ($resto['min'] > 15) {
+                continue;
+            }
+
+            $garde = true;
+            foreach ($filtres as $cle => $actif) {
+                if ($actif && empty($resto[$cle])) {
+                    $garde = false;
+                    break;
+                }
+            }
+            if ($garde && $mot !== '') {
+                $garde = str_contains($this->simplifier($resto['nom'] . ' ' . $resto['rue'] . ' ' . $resto['cuisine']), $mot);
+            }
+            if ($garde) {
                 $lieux[] = $resto;
             }
         }
 
-        return array(
-            'liste'    => array_slice($lieux, 0, 40),
-            'lieux'    => $lieux,
-            'roulette' => $roulette,
-        );
+        return ['liste' => array_slice($lieux, 0, 60), 'lieux' => $lieux, 'roulette' => $roulette];
     }
 
-    // Retourne true si le restaurant correspond à la recherche et aux filtres actifs
-    public function correspond($resto, $recherche, $filtres)
+    // Fast-foods étudiants absents d'OpenStreetMap
+    private function fastFoodsEtudiants()
     {
-        foreach ($filtres as $nomFiltre => $actif) {
-            if ($actif && !$resto[$nomFiltre]) {
-                return false;
-            }
-        }
-
-        $mot = $this->simplifier($recherche);
-        if ($mot == '') {
-            return true;
-        }
-
-        if (str_contains($this->simplifier($resto['nom']), $mot)) {
-            return true;
-        }
-        if (str_contains($this->simplifier($resto['rue']), $mot)) {
-            return true;
-        }
-        if (str_contains($this->simplifier($resto['cuisine']), $mot)) {
-            return true;
-        }
-
-        return false;
+        return [
+            ['id' => 'f1', 'nom' => 'Pepe Chicken',  'rue' => "104 Rue d'Aboukir",            'lat' => 48.8677, 'lng' => 2.3469, 'amenity' => 'fast_food', 'cuisine' => 'chicken burger',  'horaire' => 'Mo-Su 11:30-23:30', 'diet_halal' => 'yes', 'diet_vegan' => ''],
+            ['id' => 'f2', 'nom' => 'Tasty Crousty', 'rue' => '26 Rue Saint-Denis',           'lat' => 48.8605, 'lng' => 2.3486, 'amenity' => 'fast_food', 'cuisine' => 'chicken crousty', 'horaire' => 'Mo-Su 11:30-00:00', 'diet_halal' => 'yes', 'diet_vegan' => ''],
+            ['id' => 'f3', 'nom' => 'Nach!',         'rue' => "63 Rue du Château d'Eau",      'lat' => 48.8726, 'lng' => 2.3550, 'amenity' => 'fast_food', 'cuisine' => 'chicken burger',  'horaire' => 'Mo-Su 11:30-23:30', 'diet_halal' => 'yes', 'diet_vegan' => ''],
+            ['id' => 'f4', 'nom' => "O'Tacos",       'rue' => '52 Boulevard de Sébastopol',   'lat' => 48.8624, 'lng' => 2.3504, 'amenity' => 'fast_food', 'cuisine' => 'tacos',           'horaire' => 'Mo-Su 11:00-00:00', 'diet_halal' => 'yes', 'diet_vegan' => ''],
+            ['id' => 'f5', 'nom' => 'G La Dalle',    'rue' => '6 Boulevard de Bonne Nouvelle','lat' => 48.8705, 'lng' => 2.3508, 'amenity' => 'fast_food', 'cuisine' => 'burger chicken',  'horaire' => 'Mo-Su 11:30-01:00', 'diet_halal' => 'yes', 'diet_vegan' => ''],
+        ];
     }
 
-    // Fast-foods populaires chez les étudiants non présents dans OpenStreetMap
-    private function getFastFoodsEtudiants()
-    {
-        return array(
-            array(
-                'id' => 'f1', 'nom' => 'Pepe Chicken', 'rue' => "104 Rue d'Aboukir",
-                'lat' => 48.8677, 'lng' => 2.3469, 'amenity' => 'fast_food',
-                'cuisine' => 'chicken burger', 'horaire' => 'Mo-Su 11:30-23:30',
-                'diet_halal' => 'yes', 'diet_vegan' => '',
-            ),
-            array(
-                'id' => 'f2', 'nom' => 'Tasty Crousty', 'rue' => '26 Rue Saint-Denis',
-                'lat' => 48.8605, 'lng' => 2.3486, 'amenity' => 'fast_food',
-                'cuisine' => 'chicken crousty', 'horaire' => 'Mo-Su 11:30-00:00',
-                'diet_halal' => 'yes', 'diet_vegan' => '',
-            ),
-            array(
-                'id' => 'f3', 'nom' => 'Nach!', 'rue' => "63 Rue du Château d'Eau",
-                'lat' => 48.8726, 'lng' => 2.3550, 'amenity' => 'fast_food',
-                'cuisine' => 'chicken burger', 'horaire' => 'Mo-Su 11:30-23:30',
-                'diet_halal' => 'yes', 'diet_vegan' => '',
-            ),
-            array(
-                'id' => 'f4', 'nom' => "O'Tacos", 'rue' => '52 Boulevard de Sébastopol',
-                'lat' => 48.8624, 'lng' => 2.3504, 'amenity' => 'fast_food',
-                'cuisine' => 'tacos', 'horaire' => 'Mo-Su 11:00-00:00',
-                'diet_halal' => 'yes', 'diet_vegan' => '',
-            ),
-            array(
-                'id' => 'f5', 'nom' => 'G La Dalle', 'rue' => '6 Boulevard de Bonne Nouvelle',
-                'lat' => 48.8705, 'lng' => 2.3508, 'amenity' => 'fast_food',
-                'cuisine' => 'burger chicken', 'horaire' => 'Mo-Su 11:30-01:00',
-                'diet_halal' => 'yes', 'diet_vegan' => '',
-            ),
-        );
-    }
-
-    // Estime la distance en mètres entre deux points GPS (vol d'oiseau x 1.25)
     private function estimerMetres($lat1, $lng1, $lat2, $lng2)
     {
         $nord = ($lat1 - $lat2) * 111320;
-        $est = ($lng1 - $lng2) * 111320 * cos(deg2rad($lat2));
-        $volOiseau = sqrt($nord * $nord + $est * $est);
-
-        return (int) round($volOiseau * 1.25);
+        $est  = ($lng1 - $lng2) * 111320 * cos(deg2rad($lat2));
+        return (int) round(sqrt($nord * $nord + $est * $est) * 1.25);
     }
 
-    // Vérifie si un texte contient un des mots de la liste
-    private function contientMot($texte, $mots)
+    private function contient($texte, $mots)
     {
         foreach ($mots as $mot) {
             if (str_contains($texte, $mot)) {
@@ -372,45 +374,34 @@ class ExplorerModel
         return false;
     }
 
-    // Met en minuscule sans accents ni espaces pour comparer facilement deux textes
     private function simplifier($valeur)
     {
-        $valeur = mb_strtolower((string) $valeur);
-        $avecAccents = array('à', 'â', 'ä', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ù', 'û', 'ü', 'ç');
-        $sansAccents = array('a', 'a', 'a', 'e', 'e', 'e', 'e', 'i', 'i', 'o', 'u', 'u', 'u', 'c');
-        $valeur = str_replace($avecAccents, $sansAccents, $valeur);
-
-        return str_replace(array("'", '’', '-', '_', ' ', '!', '&'), '', $valeur);
+        $valeur = str_replace(
+            ['à', 'â', 'ä', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ù', 'û', 'ü', 'ç', "'", '’', '-', '_', ' ', '!', '&'],
+            ['a', 'a', 'a', 'e', 'e', 'e', 'e', 'i', 'i', 'o', 'u', 'u', 'u', 'c', '',  '',  '',  '',  '',  '',  ''],
+            mb_strtolower((string) $valeur)
+        );
+        return $valeur;
     }
 
-    // Vérifie si le restaurant est ouvert à l'heure actuelle
     private function estOuvert($horaire)
     {
         $horaire = trim((string) $horaire);
-        if ($horaire == '' || str_contains($horaire, '24/7')) {
+        if ($horaire === '' || str_contains($horaire, '24/7')) {
             return true;
         }
-
-        $maintenant = (int) date('G') * 60 + (int) date('i');
         preg_match_all('/(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/', $horaire, $plages);
-
         if (empty($plages[0])) {
             return true;
         }
-
+        $maintenant = (int) date('G') * 60 + (int) date('i');
         for ($i = 0; $i < count($plages[0]); $i++) {
             $debut = (int) $plages[1][$i] * 60 + (int) $plages[2][$i];
-            $fin = (int) $plages[3][$i] * 60 + (int) $plages[4][$i];
-
-            if ($fin > $debut && $maintenant >= $debut && $maintenant < $fin) {
-                return true;
-            }
-            if ($fin <= $debut && ($maintenant >= $debut || $maintenant < $fin)) {
+            $fin   = (int) $plages[3][$i] * 60 + (int) $plages[4][$i];
+            if (($fin > $debut && $maintenant >= $debut && $maintenant < $fin) || ($fin <= $debut && ($maintenant >= $debut || $maintenant < $fin))) {
                 return true;
             }
         }
-
         return false;
     }
 }
-?>

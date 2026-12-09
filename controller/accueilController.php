@@ -171,7 +171,9 @@ if ($campus) {
             break;
         }
     }
-    if (count($tous) == 0) {
+    if (ExplorerModel::$aCharger) {
+        $message = 'Recherche des restos autour de ton campus…';
+    } elseif (count($tous) == 0) {
         $message = 'Impossible de charger les restos pour le moment. Réessaie dans un instant.';
     }
 } else {

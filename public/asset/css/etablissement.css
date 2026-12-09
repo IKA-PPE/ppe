@@ -1,0 +1,32 @@
+/* Suggestions d'établissement (inscription et page Compte) */
+.lieu-liste {
+    margin-top: 8px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 14px;
+    background: #1c1c21;
+    overflow: hidden;
+}
+.lieu-liste[hidden] { display: none; }
+
+.lieu-choix {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    border: 0;
+    background: none;
+    color: #f5f5f7;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.lieu-choix + .lieu-choix { border-top: 1px solid rgba(255, 255, 255, .06); }
+.lieu-choix:hover,
+.lieu-choix:focus-visible { background: rgba(255, 107, 61, .14); outline: none; }
+
+.lieu-nom { display: block; font-weight: 600; font-size: 15px; }
+.lieu-detail { display: block; margin-top: 2px; font-size: 13px; color: rgba(235, 235, 245, .62); }
+
+.lieu-etat { margin-top: 8px; font-size: 13px; }
+.lieu-etat:empty { display: none; }
+.lieu-ok { color: #32d74b; }
+.lieu-ko { color: #ff453a; }

@@ -72,12 +72,11 @@ if (isset($_POST['action'])) {
         if ($nomEtablissement == '' || mb_strlen($nomEtablissement) > 255) {
             flashCompte('erreur', 'Entre le nom de ton établissement.');
         }
-        $utilisateur->changerEtablissement($id, $nomEtablissement);
-
-        $explorer = new ExplorerModel($bdd);
-        if ($explorer->campusDe($id) == null) {
-            flashCompte('erreur', 'Établissement enregistré, mais son adresse est introuvable : essaie un nom plus précis (ex : « IUT Paris Rives de Seine »).');
+        $lieu = utilisateur::lireLieu($_POST);
+        if ($lieu === null) {
+            flashCompte('erreur', "Choisis ton établissement dans la liste des suggestions, pour qu'on puisse le placer sur la carte.");
         }
+        $utilisateur->changerEtablissement($id, $nomEtablissement, $lieu);
         flashCompte('succes', 'Établissement mis à jour : la carte et les restos proches suivent ton nouveau campus.');
     }
 

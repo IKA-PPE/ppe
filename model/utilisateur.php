@@ -10,11 +10,11 @@ class utilisateur
     }
 
     // CREATE : ajoute un étudiant. Le mot de passe est haché avant d'être enregistré.
-    // $etablissement est le nom tapé à l'inscription (CFA, IUT, lycée…).
-    public function ajouterUtilisateur($nom, $prenom, $email, $mdp, $etablissement)
+    // $etablissement est le nom choisi à l'inscription, $lieu sa position (voir lireLieu).
+    public function ajouterUtilisateur($nom, $prenom, $email, $mdp, $etablissement, $lieu)
     {
         $mdpHache = password_hash($mdp, PASSWORD_DEFAULT);
-        $idEtablissement = $this->enregistrerEtablissement($etablissement);
+        $idEtablissement = $this->enregistrerEtablissement($etablissement, $lieu);
 
         $req = $this->bdd->prepare("INSERT INTO utilisateur (nom, prenom, email, mdp, id_etablissement) VALUES (:nom, :prenom, :email, :mdp, :etablissement)");
         $req->bindParam(":nom", $nom);
@@ -27,57 +27,55 @@ class utilisateur
         return $this->bdd->lastInsertId();
     }
 
-    // Réutilise l'établissement s'il existe déjà, sinon on cherche son adresse.
-    public function enregistrerEtablissement($nom)
+    // Lit la position envoyée par le formulaire (choisie dans les suggestions, côté navigateur).
+    // Renvoie null si elle manque ou n'est pas valable : on refuse alors l'enregistrement.
+    public static function lireLieu($donnees)
     {
-        $req = $this->bdd->prepare("SELECT id_etablissement FROM etablissement WHERE LOWER(nom) = LOWER(?)");
-        $req->execute([$nom]);
-        $id = $req->fetchColumn();
-        if ($id) {
-            return $id;
+        $lat = $donnees['etab_lat'] ?? '';
+        $lng = $donnees['etab_lng'] ?? '';
+        if (!is_numeric($lat) || !is_numeric($lng)) {
+            return null;
         }
-
-        $lieu = $this->chercherLieu($nom);
-        if (!$lieu) {
-            $lieu = $this->chercherLieu($nom . ', France');
-        }
-        if (!$lieu) {
-            $lieu = ['adresse' => $nom, 'ville' => 'France', 'lat' => null, 'lng' => null];
-        }
-
-        $req = $this->bdd->prepare("INSERT INTO etablissement (nom, adresse, ville, latitude, longitude) VALUES (?, ?, ?, ?, ?)");
-        $req->execute([$nom, $lieu['adresse'], $lieu['ville'], $lieu['lat'], $lieu['lng']]);
-        return $this->bdd->lastInsertId();
-    }
-
-    // OpenStreetMap donne la latitude et la longitude à partir du nom de l'école.
-    private function chercherLieu($nom)
-    {
-        $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=' . urlencode($nom);
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'GraillePPE/1.0');
-        $liste = json_decode((string) curl_exec($ch), true);
-        curl_close($ch);
-
-        if (empty($liste[0]['lat'])) {
+        $lat = (float) $lat;
+        $lng = (float) $lng;
+        if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
             return null;
         }
 
-        $adresse = $liste[0]['address'] ?? [];
-        $rue = $adresse['road'] ?? $nom;
-        if (!empty($adresse['house_number'])) {
-            $rue = $adresse['house_number'] . ' ' . $rue;
-        }
-        $ville = $adresse['city'] ?? $adresse['town'] ?? $adresse['village'] ?? 'France';
-
+        $ville = is_string($donnees['etab_ville'] ?? null) ? trim($donnees['etab_ville']) : '';
+        $adresse = is_string($donnees['etab_adresse'] ?? null) ? trim($donnees['etab_adresse']) : '';
         return [
-            'adresse' => mb_substr($rue, 0, 250),
-            'ville' => mb_substr($ville, 0, 100),
-            'lat' => $liste[0]['lat'],
-            'lng' => $liste[0]['lon'],
+            'lat' => $lat,
+            'lng' => $lng,
+            'ville' => mb_substr($ville !== '' ? $ville : 'France', 0, 100),
+            'adresse' => mb_substr($adresse, 0, 255),
         ];
+    }
+
+    // Réutilise l'établissement s'il existe déjà au même endroit (même nom, à moins de ~500 m),
+    // sinon on le crée. Deux « Lycée Victor Hugo » de villes différentes restent donc séparés.
+    public function enregistrerEtablissement($nom, $lieu)
+    {
+        $req = $this->bdd->prepare("SELECT id_etablissement, latitude FROM etablissement
+                                    WHERE LOWER(nom) = LOWER(?)
+                                    AND (latitude IS NULL OR (ABS(latitude - ?) < 0.005 AND ABS(longitude - ?) < 0.007))
+                                    ORDER BY latitude IS NULL
+                                    LIMIT 1");
+        $req->execute([$nom, $lieu['lat'], $lieu['lng']]);
+        $existant = $req->fetch();
+
+        if ($existant) {
+            // Établissement enregistré sans position (ancienne version) : on la complète.
+            if ($existant['latitude'] === null) {
+                $req = $this->bdd->prepare("UPDATE etablissement SET adresse = ?, ville = ?, latitude = ?, longitude = ? WHERE id_etablissement = ?");
+                $req->execute([$lieu['adresse'] !== '' ? $lieu['adresse'] : $nom, $lieu['ville'], $lieu['lat'], $lieu['lng'], $existant['id_etablissement']]);
+            }
+            return $existant['id_etablissement'];
+        }
+
+        $req = $this->bdd->prepare("INSERT INTO etablissement (nom, adresse, ville, latitude, longitude) VALUES (?, ?, ?, ?, ?)");
+        $req->execute([$nom, $lieu['adresse'] !== '' ? $lieu['adresse'] : $nom, $lieu['ville'], $lieu['lat'], $lieu['lng']]);
+        return $this->bdd->lastInsertId();
     }
 
     // READ : vérifie l'e-mail et le mot de passe. Renvoie l'utilisateur ou false.
@@ -131,10 +129,10 @@ class utilisateur
         return $req->fetchColumn() > 0;
     }
 
-    // Change l'établissement (on cherche son adresse s'il est nouveau).
-    public function changerEtablissement($id, $nomEtablissement)
+    // Change l'établissement ($lieu : position choisie dans les suggestions, voir lireLieu).
+    public function changerEtablissement($id, $nomEtablissement, $lieu)
     {
-        $idEtablissement = $this->enregistrerEtablissement($nomEtablissement);
+        $idEtablissement = $this->enregistrerEtablissement($nomEtablissement, $lieu);
         $req = $this->bdd->prepare("UPDATE utilisateur SET id_etablissement = :etablissement WHERE id_utilisateur = :id");
         $req->bindParam(':etablissement', $idEtablissement);
         $req->bindParam(':id', $id);

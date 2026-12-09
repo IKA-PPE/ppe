@@ -37,8 +37,13 @@
             $mdp           = $_POST['mdp'] ?? '';
             $mdpConfirm    = $_POST['mdp_confirm'] ?? '';
 
+            $lieu          = utilisateur::lireLieu($_POST);
+
             // On garde les champs saisis pour les réafficher en cas d'erreur (sauf les mots de passe)
             $_SESSION['ancien'] = ['nom' => $nom, 'prenom' => $prenom, 'email' => $email, 'etablissement' => $etablissement];
+            if ($lieu !== null) {
+                $_SESSION['ancien'] += ['etab_lat' => $lieu['lat'], 'etab_lng' => $lieu['lng'], 'etab_ville' => $lieu['ville'], 'etab_adresse' => $lieu['adresse']];
+            }
 
             if ($nom === '' || $prenom === '' || $email === '' || $etablissement === '' || $mdp === '') {
                 $this->erreur('inscription', 'Tous les champs sont obligatoires.');
@@ -52,16 +57,19 @@
             if ($mdp !== $mdpConfirm) {
                 $this->erreur('inscription', 'Les deux mots de passe ne sont pas identiques.');
             }
+            if ($lieu === null) {
+                $this->erreur('inscription', "Choisis ton établissement dans la liste des suggestions, pour qu'on puisse le placer sur la carte.");
+            }
             if ($this->utilisateur->emailExiste($email)) {
                 $this->erreur('inscription', 'Un compte existe déjà avec cette adresse e-mail.');
             }
 
-            $id = $this->utilisateur->ajouterUtilisateur($nom, $prenom, $email, $mdp, $etablissement);
+            $id = $this->utilisateur->ajouterUtilisateur($nom, $prenom, $email, $mdp, $etablissement, $lieu);
             unset($_SESSION['ancien']);
 
             // Connexion automatique après l'inscription
             $this->ouvrirSession($this->utilisateur->trouverParId($id));
-            $_SESSION['flash'] = ['type' => 'succes', 'message' => 'Bienvenue sur Graille, ' . $prenom . ' !'];
+            $_SESSION['flash'] = ['type' => 'succes', 'message' => 'Bienvenue sur FoodFinder, ' . $prenom . ' !'];
             header('Location: ../index.php?page=dashboard');
             exit();
         }

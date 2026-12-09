@@ -3,7 +3,7 @@ if (isset($_SESSION['user_id'])) { header('Location: index.php?page=dashboard');
 $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
 ?>
-<div class="min-h-screen grid lg:grid-cols-[1.15fr_1fr]">
+<div class="ff-auth min-h-screen grid lg:grid-cols-[1.15fr_1fr]">
 
     <!-- Panneau de marque -->
     <section class="relative hidden lg:flex flex-col overflow-hidden border-r border-white/10 px-14 py-10 bg-[#050506]">
@@ -12,13 +12,13 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
 
         <a href="index.php?page=index" class="relative flex items-center gap-2.5">
             <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] shadow-lg shadow-accent/30 flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h3M4 12.9h3M20 19V7h-3M20 12.9h-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 8.6C8.6 6.2 10.1 5.2 12 5.2s3.4 1 3.4 3.4z" fill="#fff"/><path d="M8.5 9.3l.95.55.95-.55.95.55.95-.55.95.55.95-.55.95.55.95-.55" fill="none" stroke="#7ee06a" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.2" y="10.2" width="7.6" height="1.5" rx=".75" fill="#7a2410"/><rect x="8.6" y="12.1" width="6.8" height="1.6" rx=".8" fill="#fff"/></svg>
             </span>
-            <span class="text-xl font-bold tracking-tight">Graille</span>
+            <span class="text-xl font-bold tracking-tight">FoodFinder</span>
         </a>
 
         <div class="relative mt-20">
-            <h2 class="text-5xl font-extrabold tracking-tight leading-[1.03] max-w-xl">Rejoins Graille en moins d'une minute.</h2>
+            <h2 class="text-5xl font-extrabold tracking-tight leading-[1.03] max-w-xl">Rejoins FoodFinder en moins d'une minute.</h2>
             <p class="text-lg text-texte-2 leading-relaxed mt-4 max-w-md">Ensuite, tu choisis ton budget du mois et ton régime alimentaire : on s'occupe de trouver où manger.</p>
         </div>
 
@@ -35,9 +35,9 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
 
             <a href="index.php?page=index" class="lg:hidden flex items-center gap-2.5 mb-10">
                 <span class="w-9 h-9 rounded-[10px] bg-linear-to-br from-accent-2 to-[#e8461b] flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V7h3M4 12.9h3M20 19V7h-3M20 12.9h-3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.6 8.6C8.6 6.2 10.1 5.2 12 5.2s3.4 1 3.4 3.4z" fill="#fff"/><path d="M8.5 9.3l.95.55.95-.55.95.55.95-.55.95.55.95-.55.95.55.95-.55" fill="none" stroke="#7ee06a" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.2" y="10.2" width="7.6" height="1.5" rx=".75" fill="#7a2410"/><rect x="8.6" y="12.1" width="6.8" height="1.6" rx=".8" fill="#fff"/></svg>
                 </span>
-                <span class="text-xl font-bold tracking-tight">Graille</span>
+                <span class="text-xl font-bold tracking-tight">FoodFinder</span>
             </a>
 
             <h1 class="text-[32px] font-bold tracking-tight leading-tight">Créer un compte</h1>
@@ -77,11 +77,18 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
                     </label>
                     <label class="flex items-center gap-3 min-h-12 border-t border-white/10 ml-4 pr-4">
                         <span class="w-28 shrink-0">Établissement</span>
-                        <input type="text" name="etablissement" required autocomplete="organization" placeholder="IUT Paris Rives"
+                        <input type="text" name="etablissement" required data-lieu autocomplete="off" placeholder="IUT Paris Rives de Seine"
                             value="<?= htmlspecialchars($ancien['etablissement'] ?? '') ?>"
                             class="flex-1 min-w-0 bg-transparent py-3 outline-none placeholder:text-texte-3">
                     </label>
                 </div>
+
+                <!-- Suggestions d'établissement : la position choisie part dans les champs cachés -->
+                <div class="lieu-liste" hidden></div>
+                <p class="lieu-etat <?= !empty($ancien['etab_lat']) ? 'lieu-ok' : '' ?>"><?= !empty($ancien['etab_lat']) ? 'Localisé à ' . htmlspecialchars($ancien['etab_ville'] ?: 'cet endroit') : '' ?></p>
+                <?php foreach (['etab_lat', 'etab_lng', 'etab_ville', 'etab_adresse'] as $champ): ?>
+                    <input type="hidden" name="<?= $champ ?>" value="<?= htmlspecialchars($ancien[$champ] ?? '') ?>">
+                <?php endforeach ?>
 
                 <!-- Mot de passe -->
                 <div class="mt-4 rounded-[14px] bg-surface-1 border border-white/10 overflow-hidden focus-within:border-accent/60 transition-colors">
@@ -114,3 +121,5 @@ $ancien = $_SESSION['ancien'] ?? []; unset($_SESSION['ancien']);
         </div>
     </section>
 </div>
+<link rel="stylesheet" href="public/asset/css/etablissement.css?v=1">
+<script src="public/asset/js/etablissement.js?v=2"></script>

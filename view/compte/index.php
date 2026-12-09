@@ -90,16 +90,19 @@
                 <h2>Établissement</h2>
                 <p class="cpt-aide">Les restos proches et la carte sont calculés autour de ton campus.</p>
                 <label>Nom de l'établissement
-                    <input type="text" name="etablissement" required maxlength="255" value="<?php echo texte($moi['etablissement']); ?>">
+                    <input type="text" name="etablissement" required maxlength="255" data-lieu autocomplete="off" value="<?php echo texte($moi['etablissement']); ?>">
                 </label>
+                <!-- Suggestions d'établissement : la position choisie part dans les champs cachés -->
+                <div class="lieu-liste" hidden></div>
                 <?php if ($campus) { ?>
-                    <p class="cpt-info">
-                        <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-                        Localisé à <?php echo texte($campus['ville']); ?>
-                    </p>
+                    <p class="lieu-etat lieu-ok">Localisé à <?php echo texte($campus['ville']); ?></p>
                 <?php } else { ?>
-                    <p class="cpt-info text-danger">Adresse introuvable : essaie un nom plus précis.</p>
+                    <p class="lieu-etat lieu-ko">Position inconnue : retape le nom et choisis ton établissement dans la liste.</p>
                 <?php } ?>
+                <input type="hidden" name="etab_lat" value="<?php echo $campus ? $campus['lat'] : ''; ?>">
+                <input type="hidden" name="etab_lng" value="<?php echo $campus ? $campus['lng'] : ''; ?>">
+                <input type="hidden" name="etab_ville" value="<?php echo $campus ? texte($campus['ville']) : ''; ?>">
+                <input type="hidden" name="etab_adresse" value="">
                 <div class="cpt-bas"><button class="cpt-ok">Changer de campus</button></div>
             </form>
 
@@ -176,3 +179,5 @@
 </dialog>
 
 <script src="public/asset/js/compte.js?v=2"></script>
+<link rel="stylesheet" href="public/asset/css/etablissement.css?v=1">
+<script src="public/asset/js/etablissement.js?v=2"></script>

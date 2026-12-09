@@ -1,7 +1,6 @@
 /* Page Roulette : roue à gauche, liste + résultat à droite. */
 
 .rl {
-    max-width: 1100px;
     margin-top: -16px;
 }
 
@@ -436,5 +435,51 @@
 
     .rl-zone-roue {
         min-height: 0;
+    }
+}
+
+/* ---------- Téléphone ---------- */
+
+@media (max-width: 1023px) {
+    /* minmax(0, 1fr) : la colonne ne s'élargit plus à la taille de la roue (400 px) */
+    .rl-grille {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 639px) {
+    .rl-titre {
+        flex-wrap: wrap;
+    }
+
+    .rl-segment {
+        width: 100%;
+    }
+
+    .rl-segment a {
+        flex: 1;
+        justify-content: center;
+        white-space: nowrap;
+    }
+
+    .rl-zone-roue {
+        padding: 16px;
+    }
+}
+
+/* ---------- Ordinateur : la page prend toute la largeur, comme Accueil et Budget ---------- */
+
+@media (min-width: 1024px) {
+    .rl-grille {
+        grid-template-columns: minmax(0, 1fr) minmax(340px, 30%);
+    }
+
+    /* La roue grandit avec l'écran, sans jamais dépasser sa hauteur */
+    .rl-roue-bloc {
+        width: clamp(340px, calc(100vh - 300px), 620px);
+    }
+
+    .rl-zone-roue {
+        min-height: calc(min(620px, max(340px, 100vh - 300px)) + 64px);
     }
 }
